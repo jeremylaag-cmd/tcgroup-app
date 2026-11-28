@@ -9181,6 +9181,19 @@ async function mbOmzet(){
   const n=v=>Number(v||0);
   const cel=(d,kid)=>alle.find(r=>r.datum===d&&r.kraam_id===kid);
   const dagTot=d=>alle.filter(r=>r.datum===d).reduce((a,r)=>a+n(r.omzet_totaal),0);
+  // Elke kraam in zijn eigen munt (Parijs in euro's, ook als je vanaf Nederland kijkt).
+  // Ponden en euro's worden nooit bij elkaar opgeteld: een totaal over meer markten
+  // staat er als "£ … + € …".
+  const valK=kid=>{ const i=MB_KRAAM_INFO&&MB_KRAAM_INFO[kid]; return marktValuta(i&&isMarkt(i.vestiging)?i.vestiging:undefined); };
+  const VALS=['GBP','EUR'].filter(v=>kramen.some(k=>valK(k.id)===v));
+  if(!VALS.length)VALS.push(marktValuta());
+  const gemengd=VALS.length>1;
+  const sym=v=>v==='EUR'?'€':'£';
+  const gK=(x,v)=>sym(v)+' '+Math.round(n(x)).toLocaleString(mbLoc());
+  const gL=(x,v)=>sym(v)+' '+n(x).toLocaleString(mbLoc(),{minimumFractionDigits:2,maximumFractionDigits:2});
+  const perVal=(rs,veld)=>{ const o={}; rs.forEach(r=>{ const v=valK(r.kraam_id); o[v]=(o[v]||0)+n(r[veld||'omzet_totaal']); }); return o; };
+  const toon=(o,lang)=>{ const vs=VALS.filter(v=>o[v]); return (vs.length?vs:[VALS[0]]).map(v=>(lang?gL:gK)(o[v]||0,v)).join(' + '); };
+  const dagToon=d=>toon(perVal(alle.filter(r=>r.datum===d)));
   const rijen=alle.filter(r=>r.datum>=van&&r.datum<=tot);
   const dagen=[...new Set(rijen.map(r=>r.datum))].sort().reverse();
   const perKraam=kramen.map(k=>{ const rr=rijen.filter(r=>r.kraam_id===k.id);
@@ -9190,6 +9203,8 @@ async function mbOmzet(){
   const totPin=perKraam.reduce((a,x)=>a+x.pin,0), totCon=perKraam.reduce((a,x)=>a+x.contant,0);
   const klaar=dagen.filter(d=>d<vandaag&&dagTot(d)>0);
   const gem=klaar.length?klaar.reduce((a,d)=>a+dagTot(d),0)/klaar.length:0;
+  const gemToon=VALS.map(v=>{ const ds=klaar.filter(d=>alle.some(r=>r.datum===d&&valK(r.kraam_id)===v&&n(r.omzet_totaal)>0));
+    return ds.length?gK(ds.reduce((a,d)=>a+(perVal(alle.filter(r=>r.datum===d))[v]||0),0)/ds.length,v):''; }).filter(Boolean).join(' + ')||gK(gem,VALS[0]);
   const beste=klaar.reduce((b,d)=>(!b||dagTot(d)>dagTot(b))?d:b,null);
   const maxDag=Math.max(1,...dagen.map(dagTot));
   const contantMist=d=>d<vandaag&&alle.some(r=>r.datum===d&&!r.dicht&&r.omzet_contant==null&&mbKraamContant(r.kraam_id));
@@ -9235,20 +9250,20 @@ async function mbOmzet(){
     <div class="mb-kop" style="margin:0 0 4px">${l}</div>
     <div style="font-size:26px;font-weight:700;letter-spacing:-.5px;font-variant-numeric:tabular-nums">${v}</div>
     ${sub?`<div style="font-size:12px;color:var(--muted);margin-top:3px;line-height:1.5">${sub}</div>`:''}</div>`;
-  const kraamRegel=d=>kramen.map(k=>{ const r=cel(d,k.id); return r?`<span style="white-space:nowrap">${mbStip(k.kleur)} ${veiligTekst(mbPondKort(r.omzet_totaal))}</span>`:''; })
+  const kraamRegel=d=>kramen.map(k=>{ const r=cel(d,k.id); return r?`<span style="white-space:nowrap">${mbStip(k.kleur)} ${veiligTekst(gK(r.omzet_totaal,valK(r.kraam_id)))}</span>`:''; })
     .filter(Boolean).join(' &nbsp;');
   const inSeizoen=d=>alle.some(r=>r.datum===d);
   uit+='<div class="mb-rij4">'
-    +tegel('Vandaag', inSeizoen(vandaag)?veiligTekst(mbPondKort(dagTot(vandaag))):'&mdash;',
+    +tegel('Vandaag', inSeizoen(vandaag)?veiligTekst(dagToon(vandaag)):'&mdash;',
         inSeizoen(vandaag)?kraamRegel(vandaag)+'<br>loopt nog &middot; pin komt elke 15 min binnen'
           +(heeftVJ&&vjDag(vandaag)>0?`<br>vorig jaar (${veiligTekst(vjNaam(vandaag))}) hele dag: <b style="color:var(--text)">${veiligTekst(mbPondKort(vjDag(vandaag)))}</b>`:''):'geen marktdag')
-    +tegel('Gisteren', inSeizoen(gist)?veiligTekst(mbPondKort(dagTot(gist))):'&mdash;',
+    +tegel('Gisteren', inSeizoen(gist)?veiligTekst(dagToon(gist)):'&mdash;',
         inSeizoen(gist)?kraamRegel(gist)+(contantMist(gist)?'<br><span style="color:#B45309">contant nog niet overal ingevuld</span>':'')
           +(heeftVJ&&vjDag(gist)>0?`<br>${pctChip(dagTotV(gist),vjDag(gist))} vorig jaar ${veiligTekst(mbPondKort(vjDag(gist)))}`:''):'geen marktdag')
-    +tegel('Totaal periode', veiligTekst(mbPondKort(totaal)),
+    +tegel('Totaal periode', veiligTekst(toon(perVal(rijen))),
         `${veiligTekst(mbKort(van))} &ndash; ${veiligTekst(mbKort(tot))} &middot; ${dagen.length} ${dagen.length===1?'dag':'dagen'}`)
-    +tegel('Gemiddeld per dag', klaar.length?veiligTekst(mbPondKort(gem)):'&mdash;',
-        beste?`beste: ${veiligTekst(mbOmzDagNaam(beste))}, ${veiligTekst(mbPondKort(dagTot(beste)))}`:'over afgesloten dagen')
+    +tegel('Gemiddeld per dag', klaar.length?veiligTekst(gemToon):'&mdash;',
+        beste?`beste: ${veiligTekst(mbOmzDagNaam(beste))}, ${veiligTekst(dagToon(beste))}`:'over afgesloten dagen')
     +(heeftVJ?(()=>{ const p=vjKlaar>0?(nuKlaar/vjKlaar-1)*100:null;
         return tegel('Tegen vorig jaar', p==null?'&mdash;':`<span style="color:${p>=0?'#0F7A52':'#B4472B'}">${p>=0?'+':'−'}${Math.abs(Math.round(p))}%</span>`,
           klaarDagen.length?`${veiligTekst(mbPondKort(nuKlaar))} nu &middot; ${veiligTekst(mbPondKort(vjKlaar))} vorig jaar<br>t/m gisteren, zelfde weekdagen${nieuweMarkt?' &middot; alleen Manchester':''}`:'nog geen afgesloten dag'); })():'')
@@ -9258,17 +9273,18 @@ async function mbOmzet(){
   const maxK=Math.max(1,...perKraam.map(x=>x.omzet));
   uit+='<div class="mb-kaart"><div style="font-size:15px;font-weight:700;margin-bottom:10px">Per kraam in deze periode</div>';
   perKraam.forEach(x=>{
-    const pct=totaal>0?Math.round(x.omzet/totaal*100):0;
+    const tv=perKraam.filter(y=>valK(y.k.id)===valK(x.k.id)).reduce((a,y)=>a+y.omzet,0);
+    const pct=tv>0?Math.round(x.omzet/tv*100):0;
     uit+=`<div style="padding:6px 0 8px">
       <div style="display:flex;align-items:baseline;gap:10px">
         <div style="flex:1;min-width:0;display:flex;align-items:center;gap:8px;font-size:13.5px;font-weight:600">${mbStip(x.k.kleur)}${veiligTekst(x.k.naam)}</div>
-        <div style="font-size:15px;font-weight:700;font-variant-numeric:tabular-nums">${veiligTekst(mbPondKort(x.omzet))}</div>
+        <div style="font-size:15px;font-weight:700;font-variant-numeric:tabular-nums">${veiligTekst(gK(x.omzet,valK(x.k.id)))}</div>
         <div style="flex:0 0 34px;text-align:right;font-size:12px;color:var(--muted)">${pct}%</div></div>
       <div style="height:10px;background:#F1EFEA;border-radius:5px;overflow:hidden;margin-top:6px"><div style="height:100%;width:${Math.round(x.omzet/maxK*100)}%;background:${veiligTekst(x.k.kleur)}"></div></div>
       ${heeftVJ&&!vglKraam(x.k.id)?'<div style="font-size:12px;color:var(--muted);margin-top:5px">nieuwe markt dit jaar: geen vergelijking met vorig jaar</div>':''}
       ${heeftVJ&&vglKraam(x.k.id)?(()=>{ const nu=klaarDagen.reduce((a,d)=>{ const r=cel(d,x.k.id); return a+(r?n(r.omzet_totaal):0); },0);
           const vj=klaarDagen.reduce((a,d)=>a+(vjKraam(d,x.k.id)||0),0);
-          return vj>0?`<div style="font-size:12px;color:var(--muted);margin-top:5px">t/m gisteren ${veiligTekst(mbPondKort(nu))} &middot; vorig jaar ${veiligTekst(mbPondKort(vj))} ${pctChip(nu,vj,true)}</div>`
+          return vj>0?`<div style="font-size:12px;color:var(--muted);margin-top:5px">t/m gisteren ${veiligTekst(gK(nu,valK(x.k.id)))} &middot; vorig jaar ${veiligTekst(mbPondKort(vj))} ${pctChip(nu,vj,true)}</div>`
                      :(klaarDagen.length?'<div style="font-size:12px;color:var(--muted);margin-top:5px">vorig jaar: geen omzet op deze dagen</div>':''); })():''}</div>`;
   });
   if(heeftVJ){
@@ -9278,8 +9294,8 @@ async function mbOmzet(){
         <span>${veiligTekst(nm)} &middot; alleen vorig jaar</span><span style="font-variant-numeric:tabular-nums">${veiligTekst(mbPondKort(v))}</span></div>`; });
   }
   uit+=`<div style="display:flex;justify-content:space-between;border-top:2px solid var(--border);margin-top:6px;padding-top:9px;font-size:15px;font-weight:700">
-    <span>Totaal</span><span style="font-variant-numeric:tabular-nums">${veiligTekst(mbPond(totaal))}</span></div>
-    <div style="font-size:12px;color:var(--muted);margin-top:3px;text-align:right">pin ${veiligTekst(mbPond(totPin))}${metContant?` &middot; contant ${veiligTekst(mbPond(totCon))}`:''}${afdracht>0?` &middot; na ${afdracht}% afdracht: <b style="color:var(--text)">${veiligTekst(mbPond(totaal*(100-afdracht)/100))}</b>`:''}</div></div>`;
+    <span>Totaal</span><span style="font-variant-numeric:tabular-nums">${veiligTekst(toon(perVal(rijen),true))}</span></div>
+    <div style="font-size:12px;color:var(--muted);margin-top:3px;text-align:right">pin ${veiligTekst(toon(perVal(rijen,'omzet_pin'),true))}${metContant?` &middot; contant ${veiligTekst(toon(perVal(rijen,'omzet_contant'),true))}`:''}${afdracht>0?` &middot; na ${afdracht}% afdracht: <b style="color:var(--text)">${veiligTekst(gL(totaal*(100-afdracht)/100,VALS[0]))}</b>`:''}</div></div>`;
 
   if(!dagen.length){ uit+='<div class="mb-kaart">Geen marktdagen in deze periode.</div>';
     mbOmzDoel().innerHTML=uit; return; }
@@ -9288,11 +9304,11 @@ async function mbOmzet(){
   const celHtml=(d,k)=>{ const r=cel(d,k.id);
     if(!r)return '<span style="color:var(--muted)">&ndash;</span>';
     if(r.dicht)return '<span style="color:var(--muted)">dicht</span>';
-    const sub=d===vandaag?'loopt nog':(!mbKraamContant(k.id)?`pin ${veiligTekst(mbPondKort(r.omzet_pin))}`
+    const sub=d===vandaag?'loopt nog':(!mbKraamContant(k.id)?`pin ${veiligTekst(gK(r.omzet_pin,valK(r.kraam_id)))}`
       :r.omzet_contant==null?'<span style="color:#B45309">contant?</span>'
-      :`pin ${veiligTekst(mbPondKort(r.omzet_pin))} &middot; contant ${veiligTekst(mbPondKort(r.omzet_contant))}`);
+      :`pin ${veiligTekst(gK(r.omzet_pin,valK(r.kraam_id)))} &middot; contant ${veiligTekst(gK(r.omzet_contant,valK(r.kraam_id)))}`);
     const vk=heeftVJ?vjKraam(d,k.id):null;
-    const inh=`<div style="font-weight:600;font-size:14px">${veiligTekst(mbPondKort(r.omzet_totaal))}</div>
+    const inh=`<div style="font-weight:600;font-size:14px">${veiligTekst(gK(r.omzet_totaal,valK(r.kraam_id)))}</div>
       <div style="font-size:11px;color:var(--muted);white-space:nowrap">${sub}</div>
       ${vk?`<div style="font-size:11px;color:var(--muted);white-space:nowrap">vj ${veiligTekst(mbPondKort(vk))}</div>`:''}`;
     return doorklik?`<a href="#" onclick="mbOmzNaarDag('${veiligJs(k.id)}','${veiligJs(d)}');return false" style="color:inherit;text-decoration:none">${inh}</a>`:inh; };
@@ -9305,8 +9321,8 @@ async function mbOmzet(){
     +kramen.map(k=>`<th style="text-align:right"><span style="display:inline-flex;align-items:center;gap:6px">${mbStip(k.kleur)}${veiligTekst(k.naam)}</span></th>`).join('')
     +'<th style="text-align:right;min-width:150px">Totaal</th>'+(heeftVJ?'<th style="text-align:right;min-width:140px">Vorig jaar</th>':'')+'</tr>'
     +`<tr style="background:#FAF9F6"><td style="font-weight:700">Totaal periode</td>`
-    +perKraam.map(x=>`<td style="text-align:right;font-weight:700;font-variant-numeric:tabular-nums">${veiligTekst(mbPondKort(x.omzet))}</td>`).join('')
-    +`<td style="text-align:right;font-weight:800;font-size:15px;font-variant-numeric:tabular-nums">${veiligTekst(mbPondKort(totaal))}</td>`
+    +perKraam.map(x=>`<td style="text-align:right;font-weight:700;font-variant-numeric:tabular-nums">${veiligTekst(gK(x.omzet,valK(x.k.id)))}</td>`).join('')
+    +`<td style="text-align:right;font-weight:800;font-size:15px;font-variant-numeric:tabular-nums">${veiligTekst(toon(perVal(rijen)))}</td>`
     +(heeftVJ?`<td style="text-align:right"><div style="font-weight:700;font-variant-numeric:tabular-nums">${veiligTekst(mbPondKort(vjKlaar))} ${pctChip(nuKlaar,vjKlaar,true)}</div><div style="font-size:11px;color:var(--muted)">t/m gisteren</div></td>`:'')
     +`</tr></thead><tbody>`;
   dagen.forEach(d=>{
@@ -9314,7 +9330,7 @@ async function mbOmzet(){
     uit+=`<tr${nu?' style="background:#FFFBF2"':''}><td style="white-space:nowrap"><div style="font-weight:600">${veiligTekst(mbOmzDagNaam(d))}</div>
       ${nu?'<div style="font-size:11px;color:#B45309;font-weight:600">vandaag</div>':''}</td>`
       +kramen.map(k=>`<td style="text-align:right;font-variant-numeric:tabular-nums">${celHtml(d,k)}</td>`).join('')
-      +`<td style="text-align:right"><div style="font-weight:800;font-size:15px;font-variant-numeric:tabular-nums">${veiligTekst(mbPondKort(dagTot(d)))}</div>
+      +`<td style="text-align:right"><div style="font-weight:800;font-size:15px;font-variant-numeric:tabular-nums">${veiligTekst(dagToon(d))}</div>
         <div style="display:flex;justify-content:flex-end">${balk(d)}</div></td>`
       +(heeftVJ?(()=>{ const v=vjDag(d), o=vjOpm(d);
           return `<td style="text-align:right"${o?` title="${veiligTekst(o)}"`:''}><div style="font-weight:600;font-variant-numeric:tabular-nums">${v>0?veiligTekst(mbPondKort(v)):'&ndash;'} ${!nu&&v>0?pctChip(dagTotV(d),v,true):''}</div>
@@ -9329,16 +9345,16 @@ async function mbOmzet(){
     uit+=`<div class="mb-kaart"${nu?' style="background:#FFFBF2"':''}>
       <div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px">
         <div style="font-size:15px;font-weight:700">${veiligTekst(mbOmzDagNaam(d))}${nu?' <span style="font-size:11.5px;color:#B45309">&middot; loopt nog</span>':''}</div>
-        <div style="font-size:19px;font-weight:800;font-variant-numeric:tabular-nums">${veiligTekst(mbPondKort(dagTot(d)))}</div></div>
+        <div style="font-size:19px;font-weight:800;font-variant-numeric:tabular-nums">${veiligTekst(dagToon(d))}</div></div>
       ${balk(d)}
       ${heeftVJ&&vjDag(d)>0?`<div style="font-size:12.5px;color:var(--muted);margin-top:7px">Vorig jaar (${veiligTekst(vjNaam(d))}): <b style="color:var(--text)">${veiligTekst(mbPondKort(vjDag(d)))}</b> ${nu?'':pctChip(dagTotV(d),vjDag(d),true)}
         ${vjOpm(d)?`<div style="font-style:italic;margin-top:2px">&ldquo;${veiligTekst(vjOpm(d))}&rdquo;</div>`:''}</div>`:''}
       <div style="margin-top:8px">`
       +kramen.map(k=>{ const r=cel(d,k.id); if(!r)return '';
-        const rechts=r.dicht?'<span style="color:var(--muted)">dicht</span>':veiligTekst(mbPondKort(r.omzet_totaal));
-        const sub=r.dicht||nu?'':(!mbKraamContant(k.id)?`pin ${veiligTekst(mbPondKort(r.omzet_pin))}`
+        const rechts=r.dicht?'<span style="color:var(--muted)">dicht</span>':veiligTekst(gK(r.omzet_totaal,valK(r.kraam_id)));
+        const sub=r.dicht||nu?'':(!mbKraamContant(k.id)?`pin ${veiligTekst(gK(r.omzet_pin,valK(r.kraam_id)))}`
           :r.omzet_contant==null?'<span style="color:#B45309">contant nog invullen</span>'
-          :`pin ${veiligTekst(mbPondKort(r.omzet_pin))} &middot; contant ${veiligTekst(mbPondKort(r.omzet_contant))}`)
+          :`pin ${veiligTekst(gK(r.omzet_pin,valK(r.kraam_id)))} &middot; contant ${veiligTekst(gK(r.omzet_contant,valK(r.kraam_id)))}`)
           +(heeftVJ&&vjKraam(d,k.id)?`${r.dicht||nu?'':' &middot; '}vj ${veiligTekst(mbPondKort(vjKraam(d,k.id)))}`:'');
         return `<div ${doorklik?`onclick="mbOmzNaarDag('${veiligJs(k.id)}','${veiligJs(d)}')" `:''}style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:7px 0;border-top:1px solid var(--border);cursor:${doorklik?'pointer':'default'}">
           <div style="min-width:0"><div style="display:flex;align-items:center;gap:7px;font-size:13.5px">${mbStip(k.kleur)}${veiligTekst(k.naam)}</div>
@@ -9353,6 +9369,7 @@ async function mbOmzet(){
     Staat er <span style="color:#B45309">contant?</span>, dan is het contant van die dag nog niet ingevuld en is het bedrag alleen pin.`
     :`Omzet = de dagtotalen per terminal die je in het dagrapport van de bon overneemt. Geen contant.${afdracht>0?` &ldquo;Na afdracht&rdquo; is wat er overblijft nadat de markt ${afdracht}% heeft ingehouden.`:''}`}
     ${heeftVJ?'Vorig jaar = dezelfde weekdag 52 weken eerder (vr 6 nov 2026 &harr; vr 7 nov 2025, beide marktdag 1); &ldquo;vj&rdquo; is die kraam vorig jaar. Het percentage telt alleen afgesloten dagen, want vandaag loopt nog. Houd de muis op een dag voor je opmerking van vorig jaar (&#9729;).'+(nieuweMarkt?' De vergelijking gaat alleen over Manchester; de andere markten zijn nieuw dit jaar en tellen daarin niet mee.':''):''}
+    ${gemengd?'Parijs staat in euro&rsquo;s, de Britse markten in ponden; ze worden niet omgerekend of bij elkaar opgeteld.':''}
     ${doorklik?'Tik op een bedrag om het dagrapport van die kraam en dag te openen.':''}</div>`;
   mbOmzDoel().innerHTML=uit;
 }
