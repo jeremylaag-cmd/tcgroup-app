@@ -1300,6 +1300,7 @@ header{padding:0 1rem;height:52px;position:sticky;top:0;z-index:50;padding-top:e
 .pb-fbtn{font-size:12px;padding:5px 13px;border-radius:20px;border:1px solid var(--border);background:var(--surface);color:var(--muted);cursor:pointer;font-family:var(--font);transition:all .15s}
 .pb-fbtn:hover{border-color:#888;color:var(--text)}
 .pb-fbtn.on{background:var(--text);color:#fff;border-color:var(--text)}
+.pb-exp-knop{font-size:12px;padding:5px 13px;border-radius:20px;border:1px solid var(--text);background:var(--text);color:#fff;cursor:pointer;font-family:var(--font);margin-left:auto}
 .pb-dag-hdr{display:flex;align-items:center;justify-content:space-between;padding:4px 0 8px;border-bottom:1px solid var(--border);margin-bottom:8px}
 .pb-dag-lbl{font-size:14px;font-weight:600;color:var(--text)}
 .pb-dag-stats{font-size:12px;color:var(--muted)}
@@ -1911,6 +1912,7 @@ textarea.crm-in{resize:vertical;line-height:1.5}
           <button class="pb-fbtn" onclick="pbSetFilter('incompleet',this)">Incompleet</button>
           <button class="pb-fbtn" onclick="pbSetFilter('compleet',this)">Compleet</button>
           <button class="pb-fbtn" onclick="pbSetFilter('franklins',this)" style="border-color:#F59E0B;color:#B45309">Franklins</button>
+          <button class="pb-exp-knop" onclick="openBezExport()" title="Wie gaat er naar welke klus, als Excel-bestand">Exporteren</button>
         </div>
         <div class="pb-dag-hdr">
           <span class="pb-dag-lbl" id="pbDagLbl"></span>
@@ -2414,6 +2416,38 @@ textarea.crm-in{resize:vertical;line-height:1.5}
       <div id="expInfo" style="font-size:12px;color:var(--muted);line-height:1.45;margin-bottom:1rem"></div>
 
       <button id="expKnop" onclick="doeExport()" style="width:100%;background:var(--text);color:#fff;border:none;border-radius:9px;padding:12px;font-size:14px;font-weight:500;cursor:pointer;font-family:var(--font)">Exporteren</button>
+    </div>
+  </div>
+
+  <!-- BEZETTING EXPORTEREN: wie gaat er naar welke klus -->
+  <div class="modal-overlay" id="bezExpOverlay" onclick="if(event.target===this)sluitBezExport()">
+    <div class="modal" style="max-width:420px">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:1.25rem">
+        <div style="font-size:15px;font-weight:600">Bezetting exporteren</div>
+        <button class="btn-ghost" onclick="sluitBezExport()" style="padding:5px 10px">&#x2715;</button>
+      </div>
+      <div class="detail-section">
+        <div class="detail-label">Periode</div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">
+          <button class="pb-fbtn" onclick="bezExpKies('dag')">Deze dag</button>
+          <button class="pb-fbtn" onclick="bezExpKies('week')">Deze week</button>
+          <button class="pb-fbtn" onclick="bezExpKies('maand')">Deze maand</button>
+        </div>
+        <div style="display:flex;gap:8px">
+          <input type="date" id="bezExpVan" oninput="bezExpToonInfo()" style="width:100%;font-size:14px;padding:9px 10px;border:1px solid var(--border);border-radius:8px;font-family:var(--font);background:var(--surface);color:var(--text)">
+          <input type="date" id="bezExpTot" oninput="bezExpToonInfo()" style="width:100%;font-size:14px;padding:9px 10px;border:1px solid var(--border);border-radius:8px;font-family:var(--font);background:var(--surface);color:var(--text)">
+        </div>
+      </div>
+      <label style="display:flex;align-items:center;gap:8px;font-size:13px;color:var(--text);margin-bottom:.5rem;cursor:pointer">
+        <input type="checkbox" id="bezExpFranklins" onchange="bezExpToonInfo()" style="width:16px;height:16px">
+        Ook Franklins-diensten
+      </label>
+      <label style="display:flex;align-items:center;gap:8px;font-size:13px;color:var(--text);margin-bottom:1rem;cursor:pointer">
+        <input type="checkbox" id="bezExpOpties" checked onchange="bezExpToonInfo()" style="width:16px;height:16px">
+        Ook opties (nog niet bevestigd)
+      </label>
+      <div id="bezExpInfo" style="font-size:12px;color:var(--muted);line-height:1.45;margin-bottom:1rem"></div>
+      <button id="bezExpKnop" onclick="doeBezExport()" style="width:100%;background:var(--text);color:#fff;border:none;border-radius:9px;padding:12px;font-size:14px;font-weight:500;cursor:pointer;font-family:var(--font)">Exporteren</button>
     </div>
   </div>
 
@@ -3375,6 +3409,7 @@ textarea.crm-in{resize:vertical;line-height:1.5}
       <button class="btn-sm" id="detailBevestigBtn" style="display:none">Klus bevestigen</button>
       <button class="btn-edit" id="detailVraagBtn" style="display:none;color:#1D4ED8">Vraag mensen</button>
       <button class="btn-edit" id="detailWhatsappBtn" style="display:none;color:#128C4A">WhatsApp</button>
+      <button class="btn-edit" id="detailExportBtn" style="display:none">Exporteer</button>
       <button class="btn-edit" id="detailKopieerBtn" style="display:none">Kopieer</button>
       <button class="btn-edit" id="detailEditBtn" style="display:none">Bewerk</button>
     </div>
@@ -15756,6 +15791,231 @@ async function exportPersoneel(){
   }
 }
 
+// ── BEZETTING EXPORTEREN ──────────────────────────────────────────────────
+// Eén regel per persoon per klus: wie gaat waarheen, in welke shift, met welk
+// voertuig, en het nummer en de shirtmaat erbij. Eén klus (knop in het
+// klusvenster) of alle klussen in een periode (knop op het planningsbord).
+// Het wordt een echt Excel-bestand; lukt dat niet (geen internet voor de
+// Excel-module), dan een CSV met dezelfde kolommen.
+const BEZ_KOLOMMEN=['Datum','Dag','Tot en met','Klus','Adres','Shift','Begin','Einde','Naam','Soort',
+  'Telefoon','Shirtmaat','Voertuig','Rijschema','Vertrek','Trucks op de klus','Nog nodig','Status'];
+const BEZ_BREEDTE=[11,5,11,28,30,16,7,7,24,14,16,10,20,12,8,26,10,10];
+
+function bezTijd(t){return t?String(t).slice(0,5):'';}
+function bezDatumNl(ds){const d=String(ds||'').split('-');return d.length===3?d[2]+'-'+d[1]+'-'+d[0]:'';}
+
+// Welke klussen vallen (deels) in de periode? Interne dagen (hal, kantoor)
+// zijn geen klus waar je heen gaat en doen nooit mee.
+function bezKlussen(van,tot,metFranklins,metOpties){
+  return (KLUSSEN||[]).filter(k=>{
+    if(k.categorie==='intern')return false;
+    if(k.categorie==='franklins'&&!metFranklins)return false;
+    if(k.is_optie&&!metOpties)return false;
+    return k.datum<=tot&&(k.datum_eind||k.datum)>=van;
+  }).sort((a,b)=>String(a.datum).localeCompare(String(b.datum))
+    ||String(bezTijd(a.start_tijd||a.vertrek_tijd||a.start_opbouw)).localeCompare(String(bezTijd(b.start_tijd||b.vertrek_tijd||b.start_opbouw)))
+    ||String(a.naam||'').localeCompare(String(b.naam||'')));
+}
+
+// De regels van één klus. extra = {id:{telefoon,shirtmaat}} uit de accounts.
+function bezRijenVanKlus(k,extra){
+  const dag=parseDate(k.datum).toLocaleDateString('nl-NL',{weekday:'short'});
+  const totEnMet=(k.datum_eind&&k.datum_eind!==k.datum)?k.datum_eind:'';
+  const shifts=k.shifts||[];
+  const klusBegin=bezTijd(k.start_tijd||k.vertrek_tijd||k.start_opbouw), klusEind=bezTijd(k.einde_klus||k.einde_feest);
+  const trucks=(k.trucks||[]).map(t=>t.label).filter(Boolean).join(', ');
+  const nogNodig=klusBezetting(k).open||0;
+  const status=k.is_optie?'Optie':'Bevestigd';
+  const truckNaam=id=>{const t=(TRUCKS||[]).find(x=>x.id===id);return t?t.label:'';};
+  // Waar zit iemand in het rijschema?
+  const ritVan=(soort,id)=>{
+    for(const r of (k.ritten||[])){
+      const regel=(r.personen||[]).find(x=>soort==='los'?x.los_id===id:x.gebruiker_id===id);
+      if(regel)return{rit:r,regel};
+    }
+    return null;
+  };
+  const mensen=(k.personeel||[]).map(p=>({soort:'pers',id:p.id,naam:p.naam||'',shift_id:p.shift_id||null,
+      rol:PD_ROLLABEL[rolSleutel(p)]||p.rol||'',telefoon:(extra[p.id]||{}).telefoon||'',shirtmaat:(extra[p.id]||{}).shirtmaat||''}))
+    .concat((k.losse||[]).map(l=>({soort:'los',id:l.id,naam:l.naam||'',shift_id:l.shift_id||null,
+      rol:'Losse kracht',telefoon:l.telefoon||'',shirtmaat:l.shirtmaat||''})));
+  const volgorde=id=>{const i=shifts.findIndex(s=>s.id===id);return i<0?999:i;};
+  mensen.sort((a,b)=>(volgorde(a.shift_id)-volgorde(b.shift_id))||a.naam.localeCompare(b.naam));
+
+  const basis=[k.datum,dag,totEnMet,k.naam||k.food||'Klus',k.adres||''];
+  const staart=[trucks,nogNodig||'',status];
+  if(!mensen.length){
+    return[basis.concat(['',klusBegin,klusEind,'(nog niemand ingedeeld)','','','','','',bezTijd(k.vertrek_tijd)],staart)];
+  }
+  return mensen.map(m=>{
+    const sh=m.shift_id?shifts.find(s=>s.id===m.shift_id):null;
+    const shiftNaam=sh?(sh.naam||'Shift'):(shifts.length?'Hele klus':'');
+    const begin=sh?(bezTijd(sh.start_tijd)||klusBegin):klusBegin;
+    const eind=sh?(bezTijd(sh.eind_tijd)||klusEind):klusEind;
+    const w=ritVan(m.soort,m.id);
+    let voertuig='',rijdt='',vertrek=bezTijd(k.vertrek_tijd);
+    if(w){
+      voertuig=truckNaam(w.rit.truck_id)||'Voertuig';
+      const aanh=w.rit.aanhanger_id?truckNaam(w.rit.aanhanger_id):'';
+      if(aanh)voertuig+=' + '+aanh;
+      rijdt=w.regel.bestuurder?'Bestuurder':'Rijdt mee';
+      if(w.rit.vertrek_tijd)vertrek=bezTijd(w.rit.vertrek_tijd);
+    }
+    return basis.concat([shiftNaam,begin,eind,m.naam,m.rol,bezTel(m.telefoon),m.shirtmaat,voertuig,rijdt,vertrek],staart);
+  });
+}
+
+// Een nummer van alleen cijfers leest Excel als getal (de 0 vooraan valt
+// weg). Met een spatie erin blijft het tekst en staat het er zoals bedoeld.
+function bezTel(t){
+  const s=String(t||'').trim();
+  if(!/^\+?\d{9,}$/.test(s))return s;
+  return s.charAt(0)==='+'?s.slice(0,3)+' '+s.slice(3):s.slice(0,2)+' '+s.slice(2);
+}
+
+// Telefoon en shirtmaat staan niet in de planning zelf maar bij het account.
+async function bezExtra(klussen){
+  const ids=new Set();
+  klussen.forEach(k=>(k.personeel||[]).forEach(p=>ids.add(p.id)));
+  if(!ids.size)return{};
+  const{data,error}=await haalAlles(()=>sb.from('gebruikers').select('id,telefoon,shirtmaat').order('id'));
+  if(error&&!data)throw new Error(error.message||'accounts ophalen mislukt');
+  const uit={};
+  (data||[]).forEach(u=>{if(ids.has(u.id))uit[u.id]={telefoon:u.telefoon||'',shirtmaat:u.shirtmaat||''};});
+  return uit;
+}
+
+// Datum als echte Excel-datum, zodat sorteren en filteren op datum werkt.
+// Uitgerekend uit jaar, maand en dag: zo kan een tijdzone er geen dag afhalen.
+function bezExcelDatum(ds){
+  const d=String(ds||'').split('-').map(Number);
+  if(d.length!==3||!d[0])return null;
+  return Math.round((Date.UTC(d[0],d[1]-1,d[2])-Date.UTC(1899,11,30))/86400000);
+}
+
+async function bezBewaar(rijen,bestandsnaam){
+  const inApp=!!(window.Capacitor&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform());
+  const P=window.Capacitor&&window.Capacitor.Plugins;
+  const csvTerugval=()=>{
+    const csv='﻿'+[BEZ_KOLOMMEN].concat(rijen.map(r=>r.map((v,i)=>(i===0||i===2)?bezDatumNl(v):v)))
+      .map(r=>r.map(v=>'"'+String(v==null?'':v).replace(/"/g,'""')+'"').join(';')).join('\r\n');
+    return bewaarCsv(bestandsnaam+'.csv',csv);
+  };
+  if(!await mbSheetJs())return csvTerugval();
+  try{
+    const ws=XLSX.utils.aoa_to_sheet([BEZ_KOLOMMEN].concat(rijen));
+    // Alles is tekst (tijden, telefoonnummers), behalve de twee datumkolommen.
+    rijen.forEach((r,i)=>{
+      [0,2].forEach(c=>{
+        const adres=XLSX.utils.encode_cell({r:i+1,c});
+        const n=bezExcelDatum(r[c]);
+        if(n!==null)ws[adres]={t:'n',v:n,z:'dd-mm-yyyy'};
+      });
+    });
+    ws['!cols']=BEZ_BREEDTE.map(w=>({wch:w}));
+    ws['!autofilter']={ref:XLSX.utils.encode_range({s:{r:0,c:0},e:{r:rijen.length,c:BEZ_KOLOMMEN.length-1}})};
+    const wb=XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb,ws,'Bezetting');
+    const naam=bestandsnaam+'.xlsx';
+    if(inApp&&P&&P.Filesystem&&P.Share){
+      const b64=XLSX.write(wb,{bookType:'xlsx',type:'base64'});
+      const res=await P.Filesystem.writeFile({path:naam,data:b64,directory:'CACHE'});
+      try{
+        await P.Share.share({title:naam,files:[res.uri],dialogTitle:'Bezetting delen'});
+      }catch(e){
+        if(/cancel/i.test((e&&e.message||'')+''))return false;   // deelvenster weggeklikt
+        throw e;
+      }
+      return true;
+    }
+    XLSX.writeFile(wb,naam);
+    return true;
+  }catch(e){
+    console.error('Excel maken mislukt, CSV als terugval:',e);
+    return csvTerugval();
+  }
+}
+
+function bezBestandsDeel(t){return String(t||'').replace(/[^A-Za-z0-9À-ÿ _-]/g,'').trim().replace(/\s+/g,'_').slice(0,40)||'klus';}
+
+async function bezExporteer(klussen,bestandsnaam){
+  const extra=await bezExtra(klussen);
+  const rijen=klussen.flatMap(k=>bezRijenVanKlus(k,extra));
+  const gelukt=await bezBewaar(rijen,bestandsnaam);
+  const mensen=klussen.reduce((s,k)=>s+(k.personeel||[]).length+(k.losse||[]).length,0);
+  if(gelukt)toast((klussen.length===1?'1 klus':klussen.length+' klussen')+' geëxporteerd, '+mensen+(mensen===1?' persoon':' mensen'));
+}
+
+// Eén klus, vanuit het klusvenster.
+async function exportKlusBezetting(id,knop){
+  const k=(KLUSSEN||[]).find(x=>x.id===id); if(!k)return;
+  const oud=knop?knop.textContent:'';
+  if(knop){knop.disabled=true;knop.textContent='Bezig...';}
+  try{
+    await bezExporteer([k],'bezetting_'+k.datum+'_'+bezBestandsDeel(k.naam||k.food));
+  }catch(e){
+    console.error('Export bezetting mislukt:',e);
+    toast('Export mislukt: '+(e&&e.message?e.message:'onbekende fout'),'fout');
+  }finally{
+    if(knop){knop.disabled=false;knop.textContent=oud||'Exporteer';}
+  }
+}
+
+// Een periode, vanaf het planningsbord. Begint op de week van de dag die je
+// daar hebt aangeklikt.
+function openBezExport(){
+  bezExpKies('week');
+  document.getElementById('bezExpFranklins').checked=(typeof pbFilter!=='undefined'&&pbFilter==='franklins');
+  bezExpToonInfo();
+  document.getElementById('bezExpOverlay').classList.add('open');
+}
+function sluitBezExport(){document.getElementById('bezExpOverlay').classList.remove('open');}
+function bezExpKies(wat){
+  const d=(typeof pbSelDate!=='undefined'&&pbSelDate)?new Date(pbSelDate):new Date();
+  let van=new Date(d),tot=new Date(d);
+  if(wat==='week'){
+    const dow=(d.getDay()+6)%7;                 // maandag = 0
+    van.setDate(d.getDate()-dow); tot=new Date(van); tot.setDate(van.getDate()+6);
+  }else if(wat==='maand'){
+    van=new Date(d.getFullYear(),d.getMonth(),1); tot=new Date(d.getFullYear(),d.getMonth()+1,0);
+  }
+  document.getElementById('bezExpVan').value=fmt(van);
+  document.getElementById('bezExpTot').value=fmt(tot);
+  bezExpToonInfo();
+}
+function bezExpKeuze(){
+  const van=document.getElementById('bezExpVan').value, tot=document.getElementById('bezExpTot').value;
+  if(!van||!tot||van>tot)return null;
+  return{van,tot,klussen:bezKlussen(van,tot,document.getElementById('bezExpFranklins').checked,document.getElementById('bezExpOpties').checked)};
+}
+function bezExpToonInfo(){
+  const info=document.getElementById('bezExpInfo'), knop=document.getElementById('bezExpKnop');
+  if(!info)return;
+  const kz=bezExpKeuze();
+  if(!kz){info.textContent='Kies een begin- en einddatum (begin niet na het einde).';if(knop)knop.disabled=true;return;}
+  const mensen=kz.klussen.reduce((s,k)=>s+(k.personeel||[]).length+(k.losse||[]).length,0);
+  const leeg=kz.klussen.filter(k=>!(k.personeel||[]).length&&!(k.losse||[]).length).length;
+  info.textContent=kz.klussen.length
+    ?(kz.klussen.length===1?'1 klus':kz.klussen.length+' klussen')+', '+mensen+' keer iemand ingedeeld'
+      +(leeg?' ('+leeg+' nog zonder mensen; die staan er wel in)':'')+'. Eén regel per persoon per klus.'
+    :'In deze periode staan geen klussen.';
+  if(knop)knop.disabled=!kz.klussen.length;
+}
+async function doeBezExport(){
+  const kz=bezExpKeuze(); if(!kz||!kz.klussen.length)return;
+  const knop=document.getElementById('bezExpKnop');
+  if(knop){knop.disabled=true;knop.textContent='Bezig...';}
+  try{
+    await bezExporteer(kz.klussen,'bezetting_'+kz.van+(kz.tot!==kz.van?'_tot_'+kz.tot:''));
+    sluitBezExport();
+  }catch(e){
+    console.error('Export bezetting mislukt:',e);
+    toast('Export mislukt: '+(e&&e.message?e.message:'onbekende fout'),'fout');
+  }finally{
+    if(knop){knop.disabled=false;knop.textContent='Exporteren';}
+  }
+}
+
 async function toggleUserSkill(userId,skillId,btn){
   const{data:u}=await sb.from('gebruikers').select('skills').eq('id',userId).single();
   let skills=[];
@@ -18012,6 +18272,11 @@ function openDetail(id){
   if(wa){
     wa.style.display=(CURRENT_ROL==='beheerder'&&!k.is_optie&&k.categorie!=='intern')?'':'none';
     wa.onclick=()=>deelKlusWhatsApp(id);
+  }
+  const exp=document.getElementById('detailExportBtn');
+  if(exp){
+    exp.style.display=(CURRENT_ROL==='beheerder'&&k.categorie!=='intern')?'':'none';
+    exp.onclick=()=>exportKlusBezetting(id,exp);
   }
   const kop=document.getElementById('detailKopieerBtn');
   if(kop){
