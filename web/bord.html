@@ -119,11 +119,44 @@ button{font-family:inherit;color:inherit;cursor:pointer}
 #modal .rg{font-size:24px;padding:12px 0;border-top:1px solid #263341;display:flex}
 #modal .rg span{flex:none;width:220px;color:#9FB0C0}
 #modal .sluit{margin-top:24px;width:100%;font-size:26px;font-weight:700;background:#F5B83D;color:#0E1419;border:0;border-radius:14px;padding:18px}
+.pzbalk{display:flex;align-items:center;justify-content:space-between;background:#18212B;border:1px solid #263341;border-radius:16px;padding:10px 14px;margin-bottom:16px;flex:none}
+.pzbalk>div{display:flex;align-items:center}
+.pk{font-size:21px;background:#0E1419;border:1px solid #263341;border-radius:10px;padding:11px 18px;margin-right:8px;color:#9FB0C0;white-space:nowrap}
+.pk.aan{background:#F5B83D;color:#0E1419;border-color:#F5B83D;font-weight:700}
+.pk.dag{color:#F2F5F8;font-weight:700;background:#2E3D4E;border-color:#3A4A5C;min-width:200px;text-align:center}
+.pk.groen{background:#4CC38A;color:#0E1419;border-color:#4CC38A;font-weight:700}
+.pk[disabled]{opacity:.35}
+.pzkols{display:flex;flex:1;min-height:0;overflow-x:auto;overflow-y:hidden;margin-bottom:16px;-webkit-overflow-scrolling:touch}
+.pzkol{flex:none;width:352px;margin-right:16px;background:#18212B;border:1px solid #263341;border-radius:16px;padding:14px 16px;overflow-y:auto}
+.pzkol:last-child{margin-right:0}
+.pzkop{border-bottom:1px solid #263341;padding-bottom:8px;margin-bottom:10px}
+.pzkop div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pzkop .t{font-size:19px;color:#F5B83D;font-weight:600}.pzkop .n{font-size:23px;font-weight:700}.pzkop .s{font-size:17px;color:#9FB0C0}
+.pzgr{margin-bottom:10px}
+.pzgr .gt{font-size:17px;color:#9FB0C0;margin-bottom:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chip{min-height:56px;border-radius:12px;padding:6px 14px;margin-bottom:8px;background:#212D3A;border:1px solid #2E3D4E;display:flex;flex-direction:column;justify-content:center;touch-action:none;cursor:grab;min-width:0}
+.chip b{font-size:21px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chip span{font-size:16px;color:#9FB0C0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chip.nieuw{border:2px solid #F5B83D}.chip.nieuw span{color:#F5B83D}
+.chip.fout{border:2px solid #FF9B6A}.chip.fout span{color:#FF9B6A}
+.chip.sel{background:#2E3D4E;box-shadow:0 0 0 3px #5BA8FF}
+.chip.ghost{position:fixed;z-index:50;pointer-events:none;box-shadow:0 18px 40px rgba(0,0,0,.55);border:2px solid #F5B83D;color:#F2F5F8;font-family:inherit;margin:0}
+.slot{min-height:56px;border-radius:12px;border:2px dashed #3A4A5C;color:#9FB0C0;font-size:19px;display:flex;align-items:center;padding:0 14px;margin-bottom:8px}
+.plus{display:block;width:100%;text-align:left;min-height:46px;background:none;border:1px solid #2B4A6E;border-radius:12px;color:#5BA8FF;font-size:19px;font-weight:600;padding:6px 14px}
+.pzonder{display:grid;grid-template-columns:2.6fr 1fr;grid-gap:16px;flex:none;height:262px}
+.pztray{display:flex;flex-wrap:wrap;align-content:flex-start;overflow-y:auto;flex:1;min-height:0}
+.pztray .chip{width:198px;margin-right:8px}
+.plusvol{background:#5BA8FF;color:#0E1419;border:0;border-radius:12px;font-size:19px;font-weight:700;padding:9px 16px;margin-left:10px;white-space:nowrap}
+#toast{position:absolute;left:50%;bottom:296px;transform:translateX(-50%);background:#FF9B6A;color:#0E1419;font-size:22px;font-weight:600;border-radius:12px;padding:14px 22px;display:none;z-index:20;max-width:1300px;pointer-events:none}
+#modal input{display:block;width:100%;font-size:30px;padding:16px;border-radius:12px;border:2px solid #3A4A5C;background:#0E1419;color:#F2F5F8;margin:18px 0 0;-webkit-user-select:text;user-select:text;font-family:inherit}
+.knoppen{display:flex;margin-top:22px}
+.knoppen button{flex:1;font-size:24px;font-weight:700;border-radius:14px;padding:16px;border:1px solid #3A4A5C;background:#0E1419;margin-right:12px}
+.knoppen button:last-child{margin-right:0;background:#F5B83D;color:#0E1419;border-color:#F5B83D}
 #wacht{position:absolute;right:40px;bottom:10px;font-size:16px;color:#5F7183}
 </style>
 </head>
 <body>
-<div id="stage"><div id="app"></div><div id="wacht"></div><div id="modal"></div></div>
+<div id="stage"><div id="app"></div><div id="wacht"></div><div id="toast"></div><div id="modal"></div></div>
 <script>
 'use strict';
 var SB_URL='https://rxfrdocioodfxrnjtipa.supabase.co';
@@ -134,7 +167,7 @@ var MND=['jan','feb','mrt','apr','mei','jun','jul','aug','sep','okt','nov','dec'
 var MNDL=['januari','februari','maart','april','mei','juni','juli','augustus','september','oktober','november','december'];
 var SLOT='<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"></rect><path d="M8 11V7a4 4 0 0 1 8 0v4"></path></svg>';
 
-var S={sleutel:null,scherm:'planning',planning:null,briefing:null,fin:null,token:null,slotOp:0,
+var S={sleutel:null,doel:'financieel',scherm:'planning',planning:null,briefing:null,fin:null,token:null,slotOp:0,
        plVan:null,brVan:null,invoer:'',code:'',pin1:'',stap:'code',melding:'',klaar:{},bezig:false,laatsteTik:Date.now(),blokTot:0};
 
 function opslag(k,v){try{if(v===undefined)return localStorage.getItem(k);if(v===null)localStorage.removeItem(k);else localStorage.setItem(k,v);}catch(e){}return null;}
@@ -162,11 +195,13 @@ function fout(e){
 
 // ── Kop ──────────────────────────────────────────────────────────────────
 function kop(sub){
-  function tab(id,naam,slot){return '<button type="button" class="tab'+(S.scherm===id||(id==='financieel'&&S.scherm==='pin')?' aan':'')+'" data-a="naar" data-k="'+id+'">'+(slot?SLOT:'')+naam+'</button>';}
+  var open=S.token&&S.slotOp>Date.now(),n=PZ.werk&&PZ.data?pzOps().length:0;
+  function tab(id,naam,slot){return '<button type="button" class="tab'+(S.scherm===id||(S.scherm==='pin'&&S.doel===id)?' aan':'')+'" data-a="naar" data-k="'+id+'">'+(slot&&!open?SLOT:'')+naam+'</button>';}
   return '<div class="kop"><div style="display:flex;align-items:baseline;min-width:0"><span class="merk">TC Group</span><span class="sub">'+sub+'</span></div><div class="tabs">'
     +(DEMO?'<span class="merkje">Voorbeeld</span>':'')
+    +(open?'<button type="button" class="tab" data-a="slot">'+SLOT+'Vergrendel</button>':'')
     +tab('planning','Planning')+tab('briefing','Briefing')
-    +'<button type="button" class="tab uit" data-a="puzzel">Puzzelen</button>'+tab('financieel','Financieel',true)+'</div></div>';
+    +tab('puzzel','Puzzelen'+(n?' · '+n:''),true)+tab('financieel','Financieel',true)+'</div></div>';
 }
 
 // ── Planning ─────────────────────────────────────────────────────────────
@@ -272,10 +307,10 @@ function tekenKoppel(){
 }
 function tekenPin(){
   var blok=S.blokTot>Date.now();
-  var h=kop('Financieel')+'<div class="midden" style="margin-top:-40px">'+SLOT.replace(/22/g,'56').replace('currentColor','#F5B83D')
-    +'<h1>Financieel overzicht</h1><p>Voer de pincode in</p>'+stippen(S.invoer.length,4)+pad('Open')
+  var h=kop(S.doel==='puzzel'?'Puzzelen':'Financieel')+'<div class="midden" style="margin-top:-40px">'+SLOT.replace(/22/g,'56').replace('currentColor','#F5B83D')
+    +'<h1>'+(S.doel==='puzzel'?'Puzzelen':'Financieel overzicht')+'</h1><p>Voer de pincode in</p>'+stippen(S.invoer.length,4)+pad('Open')
     +'<div class="melding">'+(blok?'Te vaak fout. Probeer het over '+Math.ceil((S.blokTot-Date.now())/60000)+' min opnieuw.':esc(S.melding))+'</div>'
-    +'<div class="voet">Vergrendelt vanzelf na 5 minuten · na 5 foute pogingen 15 minuten geblokkeerd</div></div>';
+    +'<div class="voet">Vergrendelt na 5 minuten niets doen · na 5 foute pogingen 15 minuten geblokkeerd</div></div>';
   return h;
 }
 
@@ -286,7 +321,7 @@ function tekenFin(){
   for(i=0;i<12;i++){jo+=f.maanden[i].omzet;jt+=f.maanden[i].target;mx=Math.max(mx,f.maanden[i].target,f.maanden[i].omzet+f.maanden[i].agenda);}
   var marge=m.omzet-m.kosten-m.loon,pct=m.target?Math.round(100*m.omzet/m.target):null,jp=jt?Math.round(100*jo/jt):null;
   var over=Math.max(0,Math.round((S.slotOp-Date.now())/1000));
-  var h=kop('Excl. btw · <span class="geel" id="tel">vergrendelt over '+Math.floor(over/60)+':'+('0'+over%60).slice(-2)+'</span>').replace('<div class="tabs">','<div class="tabs"><button type="button" class="tab" data-a="slot">'+SLOT+'Nu vergrendelen</button>');
+  var h=kop('Excl. btw · <span class="geel" id="tel">vergrendelt over '+Math.floor(over/60)+':'+('0'+over%60).slice(-2)+'</span>');
   h+='<div class="rij4">'
     +'<div class="tegel"><div class="l">Omzet '+MNDL[f.maand-1]+'</div><div class="g">'+geld(m.omzet)+'</div>'+(pct===null?'<div class="s">geen target ingesteld</div>':'<div class="balk"><i style="width:'+Math.min(100,pct)+'%"></i></div><div class="s">'+pct+'% van target '+geld(m.target)+'</div>')+'</div>'
     +'<div class="tegel"><div class="l">Marge '+MNDL[f.maand-1]+'</div><div class="g '+(marge<0?'oranje':'groen')+'">'+(m.omzet?Math.round(100*marge/m.omzet)+'%':'–')+'</div><div class="s">'+geld(marge)+' na kosten en loon</div></div>'
@@ -308,11 +343,14 @@ function tekenFin(){
 
 // ── Tekenen en verversen ─────────────────────────────────────────────────
 function teken(){
-  var t={planning:tekenPlanning,briefing:tekenBriefing,koppel:tekenKoppel,pin:tekenPin,financieel:tekenFin}[S.scherm];
+  var t={planning:tekenPlanning,briefing:tekenBriefing,koppel:tekenKoppel,pin:tekenPin,financieel:tekenFin,puzzel:tekenPuzzel}[S.scherm];
+  var kols=document.querySelector('.pzkols'),tray=document.querySelector('.pztray'),sx=kols?kols.scrollLeft:0,sy=tray?tray.scrollTop:0;
   document.getElementById('app').innerHTML=t();
+  if(S.scherm==='puzzel'){kols=document.querySelector('.pzkols');tray=document.querySelector('.pztray');if(kols)kols.scrollLeft=sx;if(tray)tray.scrollTop=sy;tik();}
 }
-function toon(h){var m=document.getElementById('modal');m.innerHTML='<div class="doos">'+h+'<button type="button" class="sluit" data-a="sluit">Sluiten</button></div>';m.className='open';}
+function toon(h,zonderKnop){var m=document.getElementById('modal');m.innerHTML='<div class="doos">'+h+(zonderKnop?'':'<button type="button" class="sluit" data-a="sluit">Sluiten</button>')+'</div>';m.className='open';}
 function sluit(){document.getElementById('modal').className='';}
+function tik(){var t=document.getElementById('tel'),o=Math.max(0,Math.round((S.slotOp-Date.now())/1000));if(t)t.textContent='vergrendelt over '+Math.floor(o/60)+':'+('0'+o%60).slice(-2);}
 function klaarMet(){document.getElementById('wacht').textContent='Bijgewerkt '+new Date().toTimeString().slice(0,5);}
 function laadPlanning(){return rpc('bord_planning',{p_sleutel:S.sleutel,p_van:S.plVan}).then(function(j){S.planning=j;klaarMet();if(S.scherm==='planning'&&document.getElementById('modal').className!=='open')teken();}).catch(fout);}
 function brStart(){var d=new Date();if(d.getDay()===6)d.setDate(d.getDate()+2);else if(d.getDay()===0)d.setDate(d.getDate()+1);return iso(d);}
@@ -321,10 +359,13 @@ function laadFin(){return rpc('bord_financieel',{p_sleutel:S.sleutel,p_token:S.t
   if(!j||!j.ok){vergrendel(true);return;}S.fin=j;S.slotOp=Date.now()+j.seconden*1000;if(S.scherm==='financieel')teken();}).catch(fout);}
 function vergrendel(stil){var had=S.token;S.token=null;S.fin=null;S.slotOp=0;
   if(had&&!stil)rpc('bord_vergrendel',{p_sleutel:S.sleutel,p_token:had}).catch(function(){});
-  if(S.scherm==='financieel'||S.scherm==='pin'){S.scherm='planning';teken();}}
+  if(S.scherm==='financieel'||S.scherm==='pin'||S.scherm==='puzzel'){sluit();S.scherm='planning';}
+  teken();}
 function naar(s){
   sluit();S.invoer='';S.melding='';
-  if(s==='financieel'){if(S.token&&S.slotOp>Date.now()){S.scherm='financieel';teken();laadFin();}else{S.scherm='pin';teken();}return;}
+  if(s==='financieel'||s==='puzzel'){S.doel=s;
+    if(!(S.token&&S.slotOp>Date.now())){S.scherm='pin';teken();return;}
+    S.scherm=s;teken();houdOpen();if(s==='financieel')laadFin();else if(!PZ.data)pzLaad();return;}
   S.scherm=s;teken();
   if(s==='planning')laadPlanning();if(s==='briefing')laadBriefing();
 }
@@ -338,7 +379,7 @@ function toets(k){
     if(S.blokTot>Date.now()||S.invoer.length<4)return;
     S.bezig=true;
     rpc('bord_ontgrendel',{p_sleutel:S.sleutel,p_pin:S.invoer}).then(function(j){S.bezig=false;S.invoer='';
-      if(j.ok){S.token=j.token;S.slotOp=Date.now()+j.seconden*1000;S.scherm='financieel';S.fin=null;teken();laadFin();return;}
+      if(j.ok){S.token=j.token;S.slotOp=Date.now()+j.seconden*1000;S.verlengd=Date.now();S.fin=null;naar(S.doel);return;}
       if(j.fout==='geblokkeerd'){S.blokTot=Date.now()+j.seconden*1000;S.melding='';}
       else if(j.fout==='geen_pin')S.melding='Er is nog geen pincode ingesteld.';
       else S.melding='Onjuiste pincode. Nog '+mv(j.over,'poging','pogingen')+'.';
@@ -362,6 +403,15 @@ function koppel(pin){
 }
 
 document.addEventListener('click',function(ev){
+  if(S.geenKlik&&Date.now()<S.geenKlik)return;
+  if(S.scherm==='puzzel'&&!boven(ev.target,'data-a')&&document.getElementById('modal').className!=='open'){
+    S.laatsteTik=Date.now();houdOpen();
+    var ch=boven(ev.target,'data-chip'),dz;
+    if(ch){var key=ch.getAttribute('data-chip');PZ.sel=PZ.sel===key?null:key;teken();return;}
+    dz=boven(ev.target,'data-drop');if(dz&&PZ.sel){pzVerplaats(PZ.sel,dz.getAttribute('data-drop'));}
+    return;
+  }
+  houdOpen();
   var el=ev.target;while(el&&el!==document.body&&!(el.getAttribute&&el.getAttribute('data-a')))el=el.parentNode;
   S.laatsteTik=Date.now();
   if(!el||el===document.body||!el.getAttribute){if(ev.target&&ev.target.id==='modal')sluit();return;}
@@ -369,7 +419,17 @@ document.addEventListener('click',function(ev){
   if(a==='naar')naar(k);
   else if(a==='toets')toets(k);
   else if(a==='sluit')sluit();
-  else if(a==='puzzel')toon('<h2>Puzzelen komt binnenkort</h2><div class="z" style="font-size:24px">Hier schuif je straks mensen en trucks over de klussen van een dag of weekend. Dit scherm wordt apart gebouwd en getest, omdat het in de echte planning schrijft.</div>');
+  else if(a==='pzdag')pzDag(k);
+  else if(a==='pzdag-ja')pzDagJa();
+  else if(a==='pzmodus'){PZ.modus=k;PZ.sel=null;PZ.alle=false;teken();}
+  else if(a==='pzalle'){PZ.alle=!PZ.alle;teken();}
+  else if(a==='pzplek'){var pk=k.split('|');pzPlek(pk[0],pk[1]);}
+  else if(a==='pznieuw')pzNieuw(k);
+  else if(a==='pzinvoer')pzInvoer(k);
+  else if(a==='pzterug')toon('<h2>Alles terugzetten?</h2><div class="z" style="font-size:24px">Het concept wordt weggegooid. De echte planning verandert niet.</div><div class="knoppen"><button type="button" data-a="sluit">Annuleren</button><button type="button" data-a="pzterug-ja">Terugzetten</button></div>',true);
+  else if(a==='pzterug-ja'){sluit();PZ.werk=kopie(PZ.data.klussen);for(var ti=0;ti<PZ.nieuwTr.length;ti++)delete PZ.truck[PZ.nieuwTr[ti].id];PZ.nieuwLos=[];PZ.nieuwTr=[];PZ.sel=null;teken();}
+  else if(a==='pzdef')pzDefVraag();
+  else if(a==='pzdef-ja')pzDefJa();
   else if(a==='slot')vergrendel(false);
   else if(a==='plweek'){S.plVan=k==='0'?null:plus(S.planning?S.planning.van:iso(new Date()),+k);laadPlanning();}
   else if(a==='brweek'){S.brVan=k==='0'?null:plus(S.briefing?S.briefing.van:brStart(),+k);laadBriefing();}
@@ -380,19 +440,247 @@ document.addEventListener('click',function(ev){
     toon(h);}
 });
 
-function schaal(){var s=Math.min(window.innerWidth/1920,window.innerHeight/1080),st=document.getElementById('stage');
+function schaal(){var s=Math.min(window.innerWidth/1920,window.innerHeight/1080),st=document.getElementById('stage');SC=s;
   st.style.transform='scale('+s+')';st.style.left=Math.round((window.innerWidth-1920*s)/2)+'px';st.style.top=Math.round((window.innerHeight-1080*s)/2)+'px';}
 window.addEventListener('resize',schaal);
 
 setInterval(function(){
   var nu=Date.now();
   if(S.token&&S.slotOp&&nu>=S.slotOp){vergrendel(false);return;}
-  if(S.scherm==='financieel'){var t=document.getElementById('tel'),o=Math.max(0,Math.round((S.slotOp-nu)/1000));if(t)t.textContent='vergrendelt over '+Math.floor(o/60)+':'+('0'+o%60).slice(-2);}
+  if(S.scherm==='financieel'||S.scherm==='puzzel')tik();
   if(S.scherm==='pin'&&S.blokTot&&S.blokTot<=nu){S.blokTot=0;teken();}
   // Tien minuten niets aangeraakt: terug naar de planning van vandaag.
   if(S.sleutel&&nu-S.laatsteTik>600000&&(S.scherm!=='planning'||S.plVan)){S.plVan=null;S.brVan=null;S.laatsteTik=nu;sluit();if(S.scherm==='pin'||S.scherm==='briefing'){S.scherm='planning';teken();}laadPlanning();}
 },1000);
 setInterval(function(){if(!S.sleutel)return;if(S.scherm==='planning')laadPlanning();if(S.scherm==='briefing')laadBriefing();},300000);
+
+// ── Puzzelen ─────────────────────────────────────────────────────────────
+// Mensen en trucks over de klussen van een dag of weekend schuiven. Alles wat je
+// verschuift is een concept in dit scherm; pas "Definitief maken" stuurt het
+// naar de database (bord_puzzel_definitief), in één keer.
+// De bezetting hieronder (pzBez) volgt dezelfde regel als klus_open_plekken()
+// in de database. Verandert die regel, pas dan ook deze functie aan.
+var PZ={van:null,tot:null,data:null,werk:null,mens:{},truck:{},modus:'mensen',sel:null,nieuwLos:[],nieuwTr:[],alle:false,teller:0,wacht:null};
+function kopie(o){return JSON.parse(JSON.stringify(o));}
+function kortNaam(n){n=String(n||'?').replace(/\s+/g,' ').replace(/^ | $/g,'');var p=n.split(' ');return p.length>1?p[0]+' '+p[p.length-1].charAt(0)+'.':p[0];}
+function zit(a,id){for(var i=0;i<a.length;i++)if(a[i].id===id)return a[i];return null;}
+function zonder(a,id){var r=[],i;for(i=0;i<a.length;i++)if(a[i].id!==id)r.push(a[i]);return r;}
+function pzKlus(id){for(var i=0;i<PZ.werk.length;i++)if(PZ.werk[i].id===id)return PZ.werk[i];return null;}
+function pzOrig(id){return zit(PZ.data.klussen,id)||{mensen:[],los:[],trucks:[],shifts:[],nodig:0};}
+function pzLaad(){
+  return rpc('bord_puzzel',{p_sleutel:S.sleutel,p_token:S.token,p_van:PZ.van,p_tot:PZ.tot}).then(function(j){
+    if(!j||!j.ok){vergrendel(true);return;}
+    var i;PZ.data=j;PZ.werk=kopie(j.klussen);PZ.van=j.van;PZ.tot=j.tot;PZ.sel=null;PZ.nieuwLos=[];PZ.nieuwTr=[];PZ.mens={};PZ.truck={};
+    for(i=0;i<j.mensen.length;i++)PZ.mens[j.mensen[i].id]=j.mensen[i];
+    for(i=0;i<j.trucks.length;i++)PZ.truck[j.trucks[i].id]=j.trucks[i];
+    S.slotOp=Date.now()+j.seconden*1000;klaarMet();if(S.scherm==='puzzel')teken();}).catch(fout);
+}
+function pzBez(k){
+  var g=[],i,neemt=0,open=0,sid={};
+  for(i=0;i<k.shifts.length;i++)sid[k.shifts[i].id]=1;
+  function groep(s){var m=[],l=[],j,sh;for(j=0;j<k.mensen.length;j++){sh=sid[k.mensen[j].shift]?k.mensen[j].shift:null;if(sh===s)m.push(k.mensen[j]);}
+    for(j=0;j<k.los.length;j++){sh=sid[k.los[j].shift]?k.los[j].shift:null;if(sh===s)l.push({o:k.los[j],i:j});}return{m:m,l:l};}
+  for(i=0;i<k.shifts.length;i++){var s=k.shifts[i],x=groep(s.id),b=x.m.length+x.l.length,o=Math.max(0,s.nodig-b);neemt+=Math.max(s.nodig,b);open+=o;
+    g.push({shift:s.id,titel:(s.naam||'Shift')+((s.van||s.tot)?' · '+(s.van||'')+'–'+(s.tot||''):''),m:x.m,l:x.l,open:o,bezet:b});}
+  var h=groep(null),hb=h.m.length+h.l.length,ho=Math.max(0,k.nodig-neemt-hb);
+  if(!k.shifts.length||ho>0||hb>0)g.push({shift:null,titel:k.shifts.length?'Hele klus':'',m:h.m,l:h.l,open:ho,bezet:hb});
+  return{g:g,open:open+ho,bezet:k.mensen.length+k.los.length,neemt:neemt,zonder:hb};
+}
+function pzStatus(p,k){var i,v,hard=false,zacht='',gm=false;
+  for(i=0;i<p.vrij.length;i++){v=p.vrij[i];if(v.tot<k.dag||v.van>k.eind)continue;if(v.hard)hard=true;else zacht='deels vrij of vrij aangevraagd';}
+  if(hard)return{hard:true,reden:'heeft goedgekeurd vrij en kan niet worden ingepland'};
+  if(!zacht&&p.rol==='part-timer'){for(i=0;i<p.gemeld.length;i++)if(!(p.gemeld[i].tot<k.dag||p.gemeld[i].van>k.eind))gm=true;if(!gm)zacht='niet beschikbaar gemeld';}
+  return{hard:false,reden:zacht};}
+function pzAnder(soort,id,k){for(var i=0;i<PZ.werk.length;i++){var o=PZ.werk[i];if(o.id===k.id||o.eind<k.dag||k.eind<o.dag)continue;
+  if(soort==='p'?zit(o.mensen,id):o.trucks.indexOf(id)>=0)return o.naam;}return '';}
+function pzOps(){
+  var voor=[],na=[],i,j,k,o,gebruikt={};
+  for(i=0;i<PZ.werk.length;i++){k=PZ.werk[i];o=pzOrig(k.id);
+    if(k.nodig>o.nodig)voor.push({t:'plek',klus:k.id,nodig:k.nodig});
+    for(j=0;j<k.shifts.length;j++){var os=zit(o.shifts,k.shifts[j].id);if(os&&k.shifts[j].nodig>os.nodig)voor.push({t:'plek',klus:k.id,shift:k.shifts[j].id,nodig:k.shifts[j].nodig});}
+    for(j=0;j<o.mensen.length;j++)if(!zit(k.mensen,o.mensen[j].id))voor.push({t:'eraf',klus:k.id,wie:o.mensen[j].id});
+    for(j=0;j<o.los.length;j++)if(!zit(k.los,o.los[j].id))voor.push({t:'los_eraf',klus:k.id,id:o.los[j].id});
+    for(j=0;j<o.trucks.length;j++)if(k.trucks.indexOf(o.trucks[j])<0)voor.push({t:'truck_eraf',klus:k.id,truck:o.trucks[j]});
+    for(j=0;j<k.mensen.length;j++){var om=zit(o.mensen,k.mensen[j].id);if(!om||(om.shift||null)!==(k.mensen[j].shift||null))na.push({t:'erbij',klus:k.id,wie:k.mensen[j].id,shift:k.mensen[j].shift||null});}
+    for(j=0;j<k.los.length;j++)if(!k.los[j].id)na.push({t:'los_erbij',klus:k.id,naam:k.los[j].naam,shift:k.los[j].shift||null});
+    for(j=0;j<k.trucks.length;j++)if(o.trucks.indexOf(k.trucks[j])<0){na.push({t:'truck_erbij',klus:k.id,truck:k.trucks[j]});gebruikt[k.trucks[j]]=1;}
+  }
+  for(i=0;i<PZ.nieuwTr.length;i++)if(gebruikt[PZ.nieuwTr[i].id])voor.push({t:'truck_nieuw',tmp:PZ.nieuwTr[i].id,label:PZ.nieuwTr[i].label});
+  return voor.concat(na);
+}
+function pzConflicten(){var z={},n=0,i,j,k,t,s;for(i=0;i<PZ.werk.length;i++){k=PZ.werk[i];
+  for(j=0;j<k.mensen.length;j++)if(pzAnder('p',k.mensen[j].id,k))z['p'+k.mensen[j].id]=1;
+  for(j=0;j<k.trucks.length;j++){t=PZ.truck[k.trucks[j]];if(pzAnder('t',k.trucks[j],k)||(t&&t.apk&&t.apk<k.dag))z['t'+k.trucks[j]]=1;}}
+  for(s in z)if(z.hasOwnProperty(s))n++;return n;}
+function pzToast(t){var e=document.getElementById('toast');e.textContent=t;e.style.display='block';clearTimeout(pzToast.t);pzToast.t=setTimeout(function(){e.style.display='none';},4500);}
+
+function pzVerplaats(key,drop){
+  var c=key.split('|'),s=c[0],k,bron,i;
+  if(drop==='tray'){
+    if(s==='p'&&c[2]!=='-'){k=pzKlus(c[2]);if(k)k.mensen=zonder(k.mensen,c[1]);}
+    else if(s==='t'&&c[2]!=='-'){k=pzKlus(c[2]);if(k){i=k.trucks.indexOf(c[1]);if(i>=0)k.trucks.splice(i,1);}}
+    else if(s==='l'&&c[1]!=='-'){k=pzKlus(c[1]);if(k){var weg=k.los.splice(+c[2],1)[0];if(weg)PZ.nieuwLos.push({naam:weg.naam});}}
+    PZ.sel=null;teken();return;
+  }
+  var d=drop.split('|');k=pzKlus(d[0]);if(!k)return;
+  var bz=pzBez(k),shift=null;
+  if(d[1]==='*'){for(i=0;i<bz.g.length;i++)if(bz.g[i].open>0){shift=bz.g[i].shift;break;}}else if(d[1]!=='-')shift=d[1];
+  var vol=k.nodig>0&&bz.open<=0,volTekst='“'+k.naam+'” is vol. Tik op “+ Plek erbij” als er iemand bij moet.';
+  if(s==='p'){
+    var p=PZ.mens[c[1]]||{naam:'?',rol:'',vrij:[],gemeld:[]},st=pzStatus(p,k),al=zit(k.mensen,c[1]);
+    if(al){al.shift=shift;}
+    else{
+      if(st.hard){pzToast(kortNaam(p.naam)+' '+st.reden+'.');return;}
+      if(vol){pzToast(volTekst);return;}
+      if(c[2]!=='-'){bron=pzKlus(c[2]);if(bron){var oud=zit(bron.mensen,c[1]);if(oud&&p.naam==='?')p.naam=oud.naam;bron.mensen=zonder(bron.mensen,c[1]);}}
+      k.mensen.push({id:c[1],shift:shift,naam:p.naam});
+    }
+  }else if(s==='l'){
+    if(c[1]===k.id){var lo=k.los[+c[2]];if(lo&&(lo.shift||null)!==shift)k.los[+c[2]]={naam:lo.naam,shift:shift};}
+    else{
+      if(vol){pzToast(volTekst);return;}
+      var nm=null;
+      if(c[1]==='-'){var nl=PZ.nieuwLos.splice(+c[2],1)[0];nm=nl&&nl.naam;}else{bron=pzKlus(c[1]);var bl=bron&&bron.los.splice(+c[2],1)[0];nm=bl&&bl.naam;}
+      if(nm)k.los.push({naam:nm,shift:shift});
+    }
+  }else if(s==='t'){
+    if(k.trucks.indexOf(c[1])<0){
+      if(c[2]!=='-'){bron=pzKlus(c[2]);if(bron){i=bron.trucks.indexOf(c[1]);if(i>=0)bron.trucks.splice(i,1);}}
+      k.trucks.push(c[1]);
+    }
+  }
+  PZ.sel=null;teken();
+}
+function pzPlek(klusId,shiftId){var k=pzKlus(klusId);if(!k)return;var bz=pzBez(k),i;
+  if(shiftId&&shiftId!=='-'){var s=zit(k.shifts,shiftId);if(!s)return;for(i=0;i<bz.g.length;i++)if(bz.g[i].shift===shiftId)s.nodig=Math.max(s.nodig,bz.g[i].bezet)+1;if(k.nodig>0)k.nodig+=1;}
+  else k.nodig=Math.max(k.nodig,bz.neemt+bz.zonder)+1;
+  teken();}
+
+function chip(key,naam,noot,cls){return '<div class="chip '+(cls||'')+(PZ.sel===key?' sel':'')+'" data-chip="'+esc(key)+'"><b>'+esc(naam)+'</b>'+(noot?'<span>'+esc(noot)+'</span>':'')+'</div>';}
+function pzDagTekst(){var a=hoofd(dagMnd(PZ.van));return PZ.tot>PZ.van?a+' t/m '+dagMnd(PZ.tot):a;}
+function tekenPuzzel(){
+  if(!PZ.data)return kop('Puzzelen')+'<div class="midden"><p>Planning laden…</p></div>';
+  var ops=pzOps(),cf=pzConflicten(),meer=PZ.tot>PZ.van,M=PZ.modus==='mensen',i,j,k,h;
+  h=kop('Puzzelen · <span class="geel" id="tel"></span>');
+  h+='<div class="pzbalk"><div><button type="button" class="pk" data-a="pzdag" data-k="-1"'+(PZ.van<=PZ.data.vandaag?' disabled':'')+'>‹</button><span class="pk dag">'+esc(pzDagTekst())+'</span><button type="button" class="pk" data-a="pzdag" data-k="1">›</button>'
+    +'<button type="button" class="pk'+(meer?' aan':'')+'" data-a="pzdag" data-k="we">Heel weekend</button><span style="width:1px;height:36px;background:#263341;margin:0 12px 0 4px"></span>'
+    +'<button type="button" class="pk'+(M?' aan':'')+'" data-a="pzmodus" data-k="mensen">Mensen</button><button type="button" class="pk'+(M?'':' aan')+'" data-a="pzmodus" data-k="trucks">Trucks</button></div>'
+    +'<div><span style="font-size:21px;margin-right:14px">'+(ops.length?'<span class="geel">Concept · '+mv(ops.length,'wijziging','wijzigingen')+'</span>':'<span class="z">Geen wijzigingen</span>')+(cf?' · <span class="oranje">'+mv(cf,'conflict','conflicten')+'</span>':'')+'</span>'
+    +'<button type="button" class="pk" data-a="pzterug"'+(ops.length||PZ.nieuwLos.length||PZ.nieuwTr.length?'':' disabled')+'>Alles terugzetten</button><button type="button" class="pk groen" style="margin-right:0" data-a="pzdef"'+(ops.length?'':' disabled')+'>Definitief maken</button></div></div>';
+  h+='<div class="pzkols">';
+  if(!PZ.werk.length)h+='<div class="midden"><p>Geen klussen op '+esc(pzDagTekst())+'.</p></div>';
+  for(i=0;i<PZ.werk.length;i++){k=PZ.werk[i];var o=pzOrig(k.id),bz=pzBez(k),srt={franklins:"Franklin's",intern:'Hal / intern'}[k.soort]||'';
+    h+='<div class="pzkol" data-drop="'+k.id+'|*"><div class="pzkop"><div class="t">'+esc((meer?hoofd(kortDag(k.dag))+' · ':'')+(k.vertrek||'')+(k.plaats?' · '+k.plaats:''))+'</div><div class="n">'+esc(k.naam)+'</div><div class="s">';
+    if(M){var tl=[];for(j=0;j<k.trucks.length;j++)tl.push((PZ.truck[k.trucks[j]]||{label:'?'}).label);h+=esc((srt?srt+' · ':'')+(tl.join(', ')||'nog geen truck'))+'</div></div>';
+      for(j=0;j<bz.g.length;j++){var g=bz.g[j],x,sk=g.shift||'-';
+        h+='<div class="pzgr" data-drop="'+k.id+'|'+sk+'">';
+        if(g.titel)h+='<div class="gt">'+esc(g.titel)+'</div>';
+        for(x=0;x<g.m.length;x++){var m=g.m[x],p=PZ.mens[m.id]||{naam:m.naam,rol:'',vrij:[],gemeld:[]},om=zit(o.mensen,m.id),nw=!om||(om.shift||null)!==(m.shift||null),an=pzAnder('p',m.id,k),st=pzStatus(p,k);
+          h+=chip('p|'+m.id+'|'+k.id,kortNaam(p.naam||m.naam),an?'Dubbel: ook '+an:st.hard?'heeft goedgekeurd vrij':st.reden?st.reden:nw?'nieuw in concept':'',an||st.hard?'fout':nw?'nieuw':'');}
+        for(x=0;x<g.l.length;x++)h+=chip('l|'+k.id+'|'+g.l[x].i,g.l[x].o.naam,g.l[x].o.id?'losse kracht':'losse kracht · nieuw',g.l[x].o.id?'':'nieuw');
+        for(x=0;x<g.open;x++)h+='<div class="slot">Open plek</div>';
+        h+='<button type="button" class="plus" data-a="pzplek" data-k="'+k.id+'|'+sk+'">+ Plek erbij</button></div>';}
+    }else{
+      h+=esc((srt?srt+' · ':'')+mv(bz.bezet,'mens','mensen')+' ingepland')+'</div></div>';
+      for(j=0;j<k.trucks.length;j++){var t=PZ.truck[k.trucks[j]]||{label:'?'},tn=o.trucks.indexOf(k.trucks[j])<0,ta=pzAnder('t',k.trucks[j],k),apk=t.apk&&t.apk<k.dag;
+        h+=chip('t|'+k.trucks[j]+'|'+k.id,t.label,ta?'Dubbel: ook '+ta:apk?'APK verlopen op '+dagMnd(t.apk):tn?'nieuw in concept':(t.kenteken||''),ta||apk?'fout':tn?'nieuw':'');}
+      h+='<div class="slot">Sleep een truck hierheen</div><button type="button" class="plus" data-a="pznieuw" data-k="truck:'+k.id+'">+ Truck of stand erbij</button>';
+    }
+    h+='</div>';}
+  h+='</div><div class="pzonder"><div class="paneel" data-drop="tray" style="padding:16px 18px"><div class="pt" style="margin-bottom:10px"><b style="font-size:23px">';
+  var A=[],B=[],N=[],lijst,q;
+  if(M){
+    var zicht={dag:PZ.van,eind:PZ.tot,id:''};
+    for(i=0;i<PZ.nieuwLos.length;i++)A.push(chip('l|-|'+i,PZ.nieuwLos[i].naam,'losse kracht · nieuw','nieuw'));
+    lijst=PZ.data.mensen.slice().sort(function(a,b){var va=a.rol==='part-timer'?1:0,vb=b.rol==='part-timer'?1:0;return va-vb||(a.naam<b.naam?-1:1);});
+    for(i=0;i<lijst.length;i++){q=lijst[i];var qs=pzStatus(q,zicht),op=pzAnder('p',q.id,zicht),rt={'full-timer':'vast','hal':'hal','beheerder':'beheer','manager-franklins':"Franklin's",'part-timer':'part-timer'}[q.rol]||q.rol;
+      if(qs.hard){N.push([kortNaam(q.naam),'vrij']);continue;}
+      if(op)B.push(chip('p|'+q.id+'|-',kortNaam(q.naam),'staat op '+op));
+      else if(qs.reden==='niet beschikbaar gemeld')B.push(chip('p|'+q.id+'|-',kortNaam(q.naam),'niet beschikbaar gemeld'));
+      else A.push(chip('p|'+q.id+'|-',kortNaam(q.naam),qs.reden||(q.rol==='part-timer'?'beschikbaar gemeld':rt)));}
+    h+='Beschikbaar ('+A.length+')</b><div style="display:flex;align-items:center"><span>Sleep naar een klus, of tik een naam aan en tik dan op de klus</span>';
+  }else{
+    lijst=PZ.data.trucks.concat(PZ.nieuwTr);
+    for(i=0;i<lijst.length;i++){q=lijst[i];var opT='';for(j=0;j<PZ.werk.length;j++)if(PZ.werk[j].trucks.indexOf(q.id)>=0)opT=PZ.werk[j].naam;
+      var verl=q.apk&&q.apk<PZ.van,nt=q.nieuw?'nieuw · nog niet opgeslagen':verl?'APK verlopen':(q.soort==='aanhanger'?'aanhanger':'')+(q.kenteken?(q.soort==='aanhanger'?' · ':'')+q.kenteken:'');
+      if(verl)N.push([q.label,'APK verlopen op '+dagMnd(q.apk)]);
+      if(opT)B.push(chip('t|'+q.id+'|-',q.label,'staat op '+opT));else A.push(chip('t|'+q.id+'|-',q.label,nt,q.nieuw?'nieuw':verl?'fout':''));}
+    h+='Vrije trucks ('+A.length+' van '+lijst.length+')</b><div style="display:flex;align-items:center"><span>Sleep naar een klus · sleep terug om te verwijderen</span>';
+  }
+  h+='<button type="button" class="plusvol" data-a="pzalle">'+(PZ.alle?'Minder tonen':(M?'Toon iedereen':'Toon alle')+' (+'+B.length+')')+'</button><button type="button" class="plusvol" data-a="pznieuw" data-k="'+(M?'los':'truck')+'">'+(M?'+ Nieuw persoon':'+ Nieuwe truck of stand')+'</button></div></div><div class="pztray">'+A.join('')+(PZ.alle?B.join(''):'')+'</div></div>';
+  h+='<div class="paneel" style="padding:16px 18px;background:#131B23"><div class="pt" style="margin-bottom:6px"><b style="font-size:23px;color:#9FB0C0">'+(M?'Niet beschikbaar':'APK verlopen')+'</b><span>'+(N.length||'')+'</span></div><div style="overflow-y:auto;flex:1;min-height:0">';
+  if(!N.length)h+='<div class="leeg">'+(M?'Niemand heeft vrij.':'Geen.')+'</div>';
+  for(i=0;i<N.length;i++)h+='<div class="regel" style="padding:5px 0"><div class="d" style="font-size:19px">'+esc(N[i][0])+'</div><div class="d" style="margin-left:12px">'+esc(N[i][1])+'</div></div>';
+  return h+'</div></div></div>';
+}
+function pzDag(k){
+  var van=PZ.van||iso(new Date()),tot,d;
+  if(k==='we'){if(PZ.tot>PZ.van){tot=van;}else{d=pd(van);if(d.getDay()===0){tot=van;van=plus(van,-1);}else{van=plus(van,(6-d.getDay()+7)%7);tot=plus(van,1);}
+      if(PZ.data&&van<PZ.data.vandaag)van=PZ.data.vandaag;}}
+  else{van=plus(van,+k);tot=van;if(PZ.data&&van<PZ.data.vandaag)return;}
+  PZ.wacht={van:van,tot:tot};
+  if(pzOps().length){toon('<h2>Wijzigingen weggooien?</h2><div class="z" style="font-size:24px">Je hebt '+mv(pzOps().length,'wijziging','wijzigingen')+' die nog niet definitief '+(pzOps().length===1?'is':'zijn')+'. Als je naar een andere dag gaat, '+(pzOps().length===1?'vervalt die':'vervallen ze')+'.</div><div class="knoppen"><button type="button" data-a="sluit">Hier blijven</button><button type="button" data-a="pzdag-ja">Weggooien en verder</button></div>',true);return;}
+  pzDagJa();
+}
+function pzDagJa(){sluit();if(!PZ.wacht)return;PZ.van=PZ.wacht.van;PZ.tot=PZ.wacht.tot;PZ.wacht=null;PZ.data=null;PZ.werk=null;PZ.sel=null;teken();pzLaad();}
+function pzNieuw(k){
+  var tr=k!=='los';
+  toon('<h2>'+(tr?'Nieuwe truck of stand':'Nieuw persoon')+'</h2><div class="z" style="font-size:22px">'+(tr?'Bijvoorbeeld een gehuurde stand. Hij komt in de lijst met trucks te staan zodra je definitief maakt.':'Een losse kracht zonder account. Sleep de naam daarna naar een klus. Zonder account kan iemand niet inklokken en krijgt hij geen meldingen.')+'</div><input id="pzin" type="text" maxlength="'+(tr?40:60)+'" autocomplete="off" placeholder="Naam"><div class="knoppen"><button type="button" data-a="sluit">Annuleren</button><button type="button" data-a="pzinvoer" data-k="'+esc(k)+'">Toevoegen</button></div>',true);
+  var e=document.getElementById('pzin');if(e)try{e.focus();}catch(x){}
+}
+function pzInvoer(k){
+  var e=document.getElementById('pzin'),v=e?e.value.replace(/\s+/g,' ').replace(/^ | $/g,''):'';if(!v)return;
+  if(k==='los')PZ.nieuwLos.push({naam:v});
+  else{var id='n'+(++PZ.teller),t={id:id,label:v,soort:'aanhanger',apk:null,kenteken:'',nieuw:true};PZ.nieuwTr.push(t);PZ.truck[id]=t;
+    if(k.indexOf('truck:')===0){var kl=pzKlus(k.slice(6));if(kl)kl.trucks.push(id);}}
+  sluit();teken();
+}
+function pzDefVraag(){
+  var ops=pzOps(),t={},i,r=[];for(i=0;i<ops.length;i++)t[ops[i].t]=(t[ops[i].t]||0)+1;
+  if(t.erbij)r.push(mv(t.erbij,'persoon','mensen')+' ingepland of verplaatst');
+  if(t.eraf)r.push(mv(t.eraf,'persoon','mensen')+' van een klus gehaald');
+  if(t.los_erbij)r.push(mv(t.los_erbij,'losse kracht','losse krachten')+' erbij');
+  if(t.los_eraf)r.push(mv(t.los_eraf,'losse kracht','losse krachten')+' eraf');
+  if(t.plek)r.push(mv(t.plek,'keer','keer')+' plekken erbij gezet');
+  if(t.truck_erbij)r.push(mv(t.truck_erbij,'truck','trucks')+' op een klus gezet');
+  if(t.truck_eraf)r.push(mv(t.truck_eraf,'truck','trucks')+' van een klus gehaald');
+  if(t.truck_nieuw)r.push(mv(t.truck_nieuw,'nieuwe truck of stand','nieuwe trucks of stands')+' aangemaakt');
+  var cf=pzConflicten(),h='<h2>Definitief maken?</h2>';
+  for(i=0;i<r.length;i++)h+='<div class="rg"><div>'+esc(r[i])+'</div></div>';
+  if(cf)h+='<div class="rg"><div class="oranje">Let op: '+mv(cf,'conflict','conflicten')+' (dubbel ingepland of APK verlopen). Dat mag, maar controleer het even.</div></div>';
+  h+='<div class="rg"><div class="z">Dit gaat direct de echte planning in. Mensen krijgen vanaf het bord nog geen pushmelding; ze zien het wel in de app.</div></div>';
+  toon(h+'<div class="knoppen"><button type="button" data-a="sluit">Nog niet</button><button type="button" data-a="pzdef-ja">Definitief maken</button></div>',true);
+}
+function pzDefJa(){
+  var ops=pzOps();if(!ops.length||S.bezig)return;S.bezig=true;
+  toon('<h2>Opslaan…</h2>',true);
+  rpc('bord_puzzel_definitief',{p_sleutel:S.sleutel,p_token:S.token,p_ops:ops}).then(function(j){S.bezig=false;
+    if(j&&j.ok){toon('<h2>Opgeslagen</h2><div class="z" style="font-size:24px">'+mv(j.toegepast,'wijziging staat','wijzigingen staan')+' in de planning.</div>');pzLaad();laadPlanning();return;}
+    if(j&&j.fout==='sessie'){toon('<h2>Vergrendeld</h2><div class="z" style="font-size:24px">De pincode is verlopen. Je concept staat er nog: open Puzzelen opnieuw en maak het dan definitief.</div>');vergrendel(true);return;}
+    toon('<h2>Niet opgeslagen</h2><div class="oranje" style="font-size:24px;margin-bottom:10px">'+esc((j&&j.tekst)||'Er ging iets mis.')+'</div><div class="z" style="font-size:22px">Er is niets gewijzigd. Pas het concept aan en probeer het opnieuw.</div>');
+  }).catch(function(){S.bezig=false;toon('<h2>Geen verbinding</h2><div class="z" style="font-size:24px">Er is niets opgeslagen. Je concept staat er nog.</div>');});
+}
+
+// Slepen met vinger of muis. Tikken (zonder slepen) selecteert; zie de klik-afhandeling.
+var DR=null,SC=1;
+function boven(el,attr){while(el&&el!==document.body&&el.getAttribute){if(el.getAttribute(attr)!==null)return el;el=el.parentNode;}return null;}
+function drPunt(ev){var t=(ev.touches&&ev.touches[0])||(ev.changedTouches&&ev.changedTouches[0])||ev;return{x:t.clientX,y:t.clientY};}
+function drStart(ev){if(S.scherm!=='puzzel'||document.getElementById('modal').className==='open')return;var el=boven(ev.target,'data-chip');if(!el)return;var p=drPunt(ev);DR={el:el,key:el.getAttribute('data-chip'),x:p.x,y:p.y,actief:false,ghost:null};}
+function drMove(ev){if(!DR)return;var p=drPunt(ev);
+  if(!DR.actief){if(Math.abs(p.x-DR.x)+Math.abs(p.y-DR.y)<12)return;DR.actief=true;var g=DR.el.cloneNode(true);g.className='chip ghost';g.style.width=DR.el.offsetWidth+'px';g.style.transformOrigin='0 0';g.style.transform='scale('+SC+') rotate(-3deg)';document.body.appendChild(g);DR.ghost=g;DR.el.style.opacity='.35';}
+  DR.ghost.style.left=(p.x-DR.el.offsetWidth*SC/2)+'px';DR.ghost.style.top=(p.y-DR.el.offsetHeight*SC/2)+'px';
+  if(ev.cancelable)ev.preventDefault();}
+function drEnd(ev){if(!DR)return;var d=DR;DR=null;if(d.ghost&&d.ghost.parentNode)d.ghost.parentNode.removeChild(d.ghost);if(!d.actief)return;
+  d.el.style.opacity='';S.geenKlik=Date.now()+(ev.type==='mouseup'?60:350);S.laatsteTik=Date.now();var p=drPunt(ev),doel=boven(document.elementFromPoint(p.x,p.y),'data-drop');
+  if(doel)pzVerplaats(d.key,doel.getAttribute('data-drop'));houdOpen();}
+document.addEventListener('touchstart',drStart,{passive:true});
+document.addEventListener('touchmove',drMove,{passive:false});
+document.addEventListener('touchend',drEnd);document.addEventListener('touchcancel',drEnd);
+document.addEventListener('mousedown',drStart);document.addEventListener('mousemove',drMove);document.addEventListener('mouseup',drEnd);
+document.addEventListener('keydown',function(ev){if((ev.key==='Enter'||ev.keyCode===13)&&document.getElementById('pzin')){var b=document.querySelector('[data-a="pzinvoer"]');if(b)pzInvoer(b.getAttribute('data-k'));}});
+// Zolang je bezig bent blijft de pincodesessie open (hooguit één verzoek per minuut).
+function houdOpen(){if(!S.token||(S.scherm!=='puzzel'&&S.scherm!=='financieel'))return;var nu=Date.now();if(nu-(S.verlengd||0)<60000)return;S.verlengd=nu;
+  rpc('bord_verleng',{p_sleutel:S.sleutel,p_token:S.token}).then(function(j){if(j&&j.ok)S.slotOp=Date.now()+j.seconden*1000;}).catch(function(){});}
 
 // ── Voorbeeldgegevens (bord.html?demo=1) ─────────────────────────────────
 function demo(fn,a){
@@ -415,6 +703,22 @@ function demo(fn,a){
   if(fn==='bord_financieel'){if(a.p_token!=='demo')return{ok:false,fout:'sessie'};var om=[22,26,38,52,68,74,71,66,58,49,48,0],tg=[25,28,40,50,65,70,70,65,55,50,55,42],mm=[],x;
     for(x=0;x<12;x++)mm.push({maand:x+1,target:tg[x]*1000,omzet:om[x]*1000,agenda:x===11?18000:0,kosten:om[x]*400,loon:om[x]*290});
     return{ok:true,seconden:Math.max(1,Math.round((S.slotOp-Date.now())/1000)),vandaag:nu,jaar:2026,maand:11,maanden:mm,klussen:[{naam:'Wintermarkt Apeldoorn',datum:plus(nu,-6),omzet:6400,kosten:4100,marge:2300},{naam:'Bedrijfsfeest Utrecht',datum:plus(nu,-8),omzet:3200,kosten:2050,marge:1150},{naam:'Bruiloft Baarn',datum:plus(nu,-14),omzet:2800,kosten:1900,marge:900},{naam:'Personeelsdag Zwolle',datum:plus(nu,-16),omzet:2400,kosten:2010,marge:390},{naam:'Sint-Maarten Nijkerk',datum:plus(nu,-17),omzet:1500,kosten:980,marge:520}],zonder_omzet:4,uren_wacht:6,afgesloten:{jaar:2026,maand:10}};}
+  if(fn==='bord_verleng')return{ok:true,seconden:300};
+  if(fn==='bord_puzzel'){if(a.p_token!=='demo')return{ok:false,fout:'sessie'};
+    var v2=a.p_van&&a.p_van>nu?a.p_van:nu,t2=a.p_tot&&a.p_tot>v2?a.p_tot:v2;
+    if(!demo.pz){var ms=[],nm=['Sanne Bakker','Daan Visser','Lotte Smit','Tim Meijer','Noor de Boer','Bas Mulder','Eva Bos','Finn Vos','Julia Peters','Ruben Hendriks','Mila Dekker','Sem Brouwer','Iris de Wit','Jesse Dijkstra','Fleur Kok','Koen Jacobs','Sara Vermeulen','Tom van Dam'],ix;
+      for(ix=0;ix<nm.length;ix++)ms.push({id:'m'+ix,naam:nm[ix],rol:ix<4?'full-timer':ix<6?'hal':'part-timer',rijbewijs:'B',vrij:ix===15||ix===17?[{van:v2,tot:t2,hard:true}]:[],gemeld:ix<14?[{van:v2,tot:t2}]:[]});
+      var tn=[['pofferbus','voertuig','2027-03-01'],['patat truck','voertuig','2027-08-01'],['hasta la pizza','voertuig','2027-05-01'],["Franklin's truck",'voertuig','2027-01-20'],['crafter','voertuig','2026-10-16'],['pats hut','aanhanger',null],['patat aanhanger','aanhanger',null],['Koeltrailer','aanhanger',null]],ts=[];
+      for(ix=0;ix<tn.length;ix++)ts.push({id:'t'+ix,label:tn[ix][0],soort:tn[ix][1],apk:tn[ix][2],kenteken:tn[ix][1]==='voertuig'?'XX-00'+ix+'-X':''});
+      function pk(id,naam,plaats,vertrek,nodig,mm,tt,sh){var r={id:id,dag:v2,eind:v2,naam:naam,soort:'klus',plaats:plaats,vertrek:vertrek,nodig:nodig,shifts:sh||[],mensen:[],los:[],trucks:tt},y;for(y=0;y<mm.length;y++)r.mensen.push({id:'m'+mm[y][0],shift:mm[y][1]||null,naam:nm[mm[y][0]]});return r;}
+      demo.pz={mensen:ms,trucks:ts,klussen:[pk('k1','Wintermarkt','Apeldoorn','08:00',4,[[0],[1],[2]],['t0','t5']),pk('k2','Sinterklaasfeest','Amersfoort','13:00',2,[[3],[4]],['t1']),pk('k3','Bruiloft','Baarn','12:00',2,[[5],[1]],['t2']),
+        pk('k4','Bedrijfsfeest','Utrecht','14:00',3,[[6,'s1'],[7,'s2']],['t3'],[{id:'s1',naam:'Opbouw',van:'14:00',tot:'17:00',nodig:1},{id:'s2',naam:'Feest',van:'17:00',tot:'22:00',nodig:2}]),pk('k5','Kerstborrel','Hilversum','15:30',2,[[8]],['t4'])]};
+      demo.pz.klussen[1].los.push({id:'l1',naam:'Inval Piet',shift:null});}
+    var kk=kopie(demo.pz.klussen),z;for(z=0;z<kk.length;z++){kk[z].dag=z>=3&&t2>v2?t2:v2;kk[z].eind=kk[z].dag;}
+    return{ok:true,vandaag:nu,van:v2,tot:t2,seconden:300,klussen:kk,mensen:kopie(demo.pz.mensen),trucks:kopie(demo.pz.trucks)};}
+  if(fn==='bord_puzzel_definitief'){var w=kopie(PZ.werk),u,u2;for(u=0;u<w.length;u++)for(u2=0;u2<w[u].los.length;u2++)if(!w[u].los[u2].id)w[u].los[u2].id='l'+Math.random();
+    for(u=0;u<PZ.nieuwTr.length;u++){var nt2=kopie(PZ.nieuwTr[u]);delete nt2.nieuw;demo.pz.trucks.push(nt2);}
+    demo.pz.klussen=w;return{ok:true,toegepast:a.p_ops.length};}
   return null;
 }
 
