@@ -8507,8 +8507,10 @@ async function mbDagrapport(){
       ${MB_DAG_INFO&&MB_DAG_INFO.pin==='handmatig'?'':vast('myPOS-kosten', veiligTekst(mbPond(r.mypos_kosten)))}
     </div>
     ${MB_DAG_INFO&&MB_DAG_INFO.afdracht>0?`<div class="mb-veldrij">
-      ${vast('Afdracht markt ('+MB_DAG_INFO.afdracht+'%)', '&minus; '+veiligTekst(mbPond(Number(r.omzet_totaal||0)*MB_DAG_INFO.afdracht/100)))}
-      ${vast('Netto voor jou', '<b style="color:#0F7A52">'+veiligTekst(mbPond(Number(r.omzet_totaal||0)*(100-MB_DAG_INFO.afdracht)/100))+'</b>')}
+      ${(()=>{ const na=mbNaAfdracht(MB_DAG_INFO.vestiging,r.omzet_totaal,MB_DAG_INFO.afdracht);
+        return vast(na.cfg?'Afdracht '+veiligTekst(na.cfg.naam)+' ('+MB_DAG_INFO.afdracht+'% + '+Number(na.cfg.btw||0)+'% btw)':'Afdracht markt ('+MB_DAG_INFO.afdracht+'%)', '&minus; '+veiligTekst(mbPond(na.afdracht)))
+          +(na.kosten>0?vast('Kosten '+veiligTekst(na.cfg.kostenNaam||'kassa')+' (geschat)', '&minus; '+veiligTekst(mbPond(na.kosten))):'')
+          +vast('Netto voor jou', '<b style="color:#0F7A52">'+(na.schatting?'&plusmn; ':'')+veiligTekst(mbPond(na.netto))+'</b>'); })()}
     </div>`:''}
     <div style="font-size:12px;color:var(--muted);line-height:1.6;margin-top:12px">
       Personeelsuren en bezetting komen uit de geklokte uren van die dag. ${MB_DAG_INFO&&MB_DAG_INFO.pin==='handmatig'
@@ -9187,11 +9189,23 @@ function mbOmzDagNaam(d){ return new Date(String(d)+'T00:00:00').toLocaleDateStr
 // een schatting uit de afrekening van 16-22 nov 2026 (£ 264,22 op £ 8.124,00), want
 // Dines rekent niet precies een vast percentage.
 const MB_UITB={LPL:{naam:'Underbelly',dag:5,btw:20,delen:[26,2],kosten:3.2524,kostenNaam:'Dines'}};
+// Wat er van een omzetbedrag overblijft. Zonder afspraak in MB_UITB: omzet min het
+// afdrachtpercentage van de kraam. Met: afdracht inclusief btw (per post afgerond) en de
+// geschatte kosten van de kassa-aanbieder eraf, zoals het ook echt wordt uitbetaald.
+function mbNaAfdracht(vest,omzet,pct){
+  const cent=x=>Math.round(x*100)/100, o=Number(omzet||0), p=Number(pct||0), cfg=MB_UITB[vest]||null;
+  if(!cfg){ const a=cent(o*p/100); return {cfg:null,afdracht:a,kosten:0,netto:cent(o-a),pctAf:p,schatting:false}; }
+  const btw=1+Number(cfg.btw||0)/100;
+  const delen=(cfg.delen&&Math.abs(cfg.delen.reduce((a,x)=>a+x,0)-p)<0.001)?cfg.delen:[p];
+  const afdracht=cent(delen.reduce((a,x)=>a+cent(o*x*btw/100),0));
+  const kosten=cent(o*Number(cfg.kosten||0)/100);
+  return {cfg,afdracht,kosten,netto:cent(o-afdracht-kosten),pctAf:Math.round(p*btw*100)/100,schatting:Number(cfg.kosten||0)>0};
+}
+function mbPctTxt(x){ return String(Math.round(Number(x||0)*100)/100).replace('.',','); }
 // Rijen van mcr_omzet_dagen → weken van maandag t/m zondag met omzet, afdracht en
 // het bedrag dat uitbetaald hoort te worden. Nieuwste week bovenaan.
-function mbUitbWeken(rijen,pct,cfg,vandaag){
-  const dag=cfg.dag, btw=1+Number(cfg.btw||0)/100;
-  const delen=(cfg.delen&&Math.abs(cfg.delen.reduce((a,x)=>a+x,0)-pct)<0.001)?cfg.delen:[pct];
+function mbUitbWeken(rijen,pct,vest,vandaag){
+  const dag=(MB_UITB[vest]||{}).dag||5;
   const plus=(d,k)=>{ const x=new Date(d+'T00:00:00'); x.setDate(x.getDate()+k); return fmt(x); };
   const per={};
   (rijen||[]).forEach(r=>{ if(!r||!r.datum||r.datum>vandaag)return;
@@ -9202,10 +9216,9 @@ function mbUitbWeken(rijen,pct,cfg,vandaag){
     if(!r.dicht){ w.dagenSet[r.datum]=(w.dagenSet[r.datum]||0)+o; } });
   return Object.keys(per).sort().reverse().map(ma=>{ const w=per[ma], zo=plus(ma,6);
     const cent=x=>Math.round(x*100)/100;
-    const afdracht=cent(delen.reduce((a,x)=>a+cent(w.omzet*x*btw/100),0));
-    const kosten=cent(w.omzet*Number(cfg.kosten||0)/100);
+    const na=mbNaAfdracht(vest,cent(w.omzet),pct), afdracht=na.afdracht, kosten=na.kosten;
     const dagen=Object.keys(w.dagenSet);
-    return {ma, zo, van:w.van, tot:w.tot, omzet:cent(w.omzet), afdracht, kosten, uit:cent(w.omzet-afdracht-kosten),
+    return {ma, zo, van:w.van, tot:w.tot, omzet:cent(w.omzet), afdracht, kosten, uit:na.netto,
             dagen:dagen.length, leeg:dagen.filter(d=>d<vandaag&&!(w.dagenSet[d]>0)).length,
             klaar:zo<vandaag, betaaldag:plus(zo,dag)}; })
     .filter(w=>w.dagen>0);
@@ -9374,7 +9387,9 @@ async function mbOmzet(){
     }
     uit+=`<div style="display:flex;justify-content:space-between;border-top:2px solid var(--border);margin-top:6px;padding-top:9px;font-size:15px;font-weight:700">
       <span>${meer?'Totaal '+veiligTekst(mNaam(m)):'Totaal'}</span><span style="font-variant-numeric:tabular-nums">${veiligTekst(gL(tM,v))}</span></div>
-      <div style="font-size:12px;color:var(--muted);margin-top:3px;text-align:right">pin ${veiligTekst(gL(pM,v))}${conM?` &middot; contant ${veiligTekst(gL(cM,v))}`:''}${afdrM>0?` &middot; na ${afdrM}% afdracht: <b style="color:var(--text)">${veiligTekst(gL(tM*(100-afdrM)/100,v))}</b>`:''}</div>`;
+      <div style="font-size:12px;color:var(--muted);margin-top:3px;text-align:right">pin ${veiligTekst(gL(pM,v))}${conM?` &middot; contant ${veiligTekst(gL(cM,v))}`:''}${afdrM>0?(()=>{ const na=mbNaAfdracht(m,tM,afdrM);
+        return na.cfg?`<br>na afdracht ${veiligTekst(na.cfg.naam)} (${mbPctTxt(na.pctAf)}% incl. btw, ${veiligTekst(gL(na.afdracht,v))})${na.kosten>0?` en kosten ${veiligTekst(na.cfg.kostenNaam||'kassa')} (&plusmn; ${veiligTekst(gL(na.kosten,v))})`:''}: <b style="color:var(--text)">${na.schatting?'&plusmn; ':''}${veiligTekst(gL(na.netto,v))}</b>`
+          :` &middot; na ${afdrM}% afdracht: <b style="color:var(--text)">${veiligTekst(gL(na.netto,v))}</b>`; })():''}</div>`;
   });
   uit+='</div>';
 
@@ -9392,9 +9407,9 @@ async function mbOmzet(){
       const heel=await sb.rpc('mcr_omzet_dagen',{p_van:seizVan,p_tot:vandaag}).then(x=>x,()=>({data:null}));
       if(heel&&!heel.error&&Array.isArray(heel.data))bron=heel.data; else continue;
     }
-    const weken=mbUitbWeken(bron.filter(r=>ids.includes(r.kraam_id)),pctU,cfg,vandaag);
+    const weken=mbUitbWeken(bron.filter(r=>ids.includes(r.kraam_id)),pctU,m,vandaag);
     const pctBtw=Math.round(pctU*(100+Number(cfg.btw||0)))/100, ks=Number(cfg.kosten||0)>0;
-    const pctTxt=x=>String(Math.round(x*100)/100).replace('.',',');
+    const pctTxt=mbPctTxt;
     if(!weken.length)continue;
     const volgende=weken.filter(w=>w.klaar&&w.betaaldag>=vandaag).sort((x,y)=>x.betaaldag<y.betaaldag?-1:1)[0];
     const totUit=weken.filter(w=>w.klaar).reduce((a,w)=>a+w.uit,0);
@@ -9486,7 +9501,7 @@ async function mbOmzet(){
   uit+=`<div style="font-size:12px;color:var(--muted);line-height:1.6;margin:4px 2px 0">
     ${metContant?`Omzet = pin uit myPOS (komt elke 15 minuten vanzelf binnen) + contant zoals ingevuld in het dagrapport.
     Staat er <span style="color:#B45309">contant?</span>, dan is het contant van die dag nog niet ingevuld en is het bedrag alleen pin.`
-    :`Omzet = de dagtotalen per terminal die je in het dagrapport van de bon overneemt. Geen contant.${afdracht>0?` &ldquo;Na afdracht&rdquo; is wat er overblijft nadat de markt ${afdracht}% heeft ingehouden.`:''}`}
+    :`Omzet = de dagtotalen per terminal die je in het dagrapport van de bon overneemt. Geen contant.${afdracht>0?(MARKTEN.length===1&&MB_UITB[MARKTEN[0]]?` &ldquo;Na afdracht&rdquo; is wat er echt wordt uitbetaald: de omzet min ${afdracht}% afdracht plus btw en de kosten van ${veiligTekst(MB_UITB[MARKTEN[0]].kostenNaam||'de kassa')} (geschat).`:` &ldquo;Na afdracht&rdquo; is wat er overblijft nadat de markt ${afdracht}% heeft ingehouden.`):''}`}
     ${heeftVJ?'Vorig jaar = dezelfde weekdag 52 weken eerder (vr 6 nov 2026 &harr; vr 7 nov 2025, beide marktdag 1); &ldquo;vj&rdquo; is die kraam vorig jaar. Het percentage telt alleen afgesloten dagen, want vandaag loopt nog. Houd de muis op een dag voor je opmerking van vorig jaar (&#9729;).'+(nieuweMarkt?' De vergelijking gaat alleen over Manchester; de andere markten zijn nieuw dit jaar en tellen daarin niet mee.':''):''}
     ${meer?'Elke markt heeft zijn eigen totaal; er is geen totaal over alle markten samen.'+(MARKTEN.some(m=>marktValuta(m)==='EUR')?' Parijs staat in euro&rsquo;s, de Britse markten in ponden.':''):''}
     ${doorklik?'Tik op een bedrag om het dagrapport van die kraam en dag te openen.':''}</div>`;
