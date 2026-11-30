@@ -9179,6 +9179,29 @@ function mbOmzEigen(wat,v){ if(!v)return; if(MB_OMZ!=='eigen'){ MB_OMZ='eigen'; 
   if(wat==='van')MB_OMZ_VAN=v; else MB_OMZ_TOT=v; mbOmzHerlaad(); }
 function mbOmzNaarDag(kid,d){ MB_DAG_KRAAM=kid; mbZetDatum(d); mbNaar('dagrapport'); }
 function mbOmzDagNaam(d){ return new Date(String(d)+'T00:00:00').toLocaleDateString('nl-NL',{weekday:'short',day:'numeric',month:'short'}); }
+// Markten waar de organisatie de kaartbetalingen int en per week uitbetaalt.
+// dag = weekdag van de uitbetaling na afloop van de week (5 = vrijdag).
+const MB_UITB={LPL:{naam:'Underbelly',dag:5}};
+// Rijen van mcr_omzet_dagen → weken van maandag t/m zondag met omzet, afdracht en
+// het bedrag dat uitbetaald hoort te worden. Nieuwste week bovenaan.
+function mbUitbWeken(rijen,pct,dag,vandaag){
+  const plus=(d,k)=>{ const x=new Date(d+'T00:00:00'); x.setDate(x.getDate()+k); return fmt(x); };
+  const per={};
+  (rijen||[]).forEach(r=>{ if(!r||!r.datum||r.datum>vandaag)return;
+    const ma=mbMaandag(r.datum); const w=per[ma]||(per[ma]={van:null,tot:null,omzet:0,dagenSet:{}});
+    const o=Number(r.omzet_pin||0);
+    w.omzet+=o;
+    if(!w.van||r.datum<w.van)w.van=r.datum; if(!w.tot||r.datum>w.tot)w.tot=r.datum;
+    if(!r.dicht){ w.dagenSet[r.datum]=(w.dagenSet[r.datum]||0)+o; } });
+  return Object.keys(per).sort().reverse().map(ma=>{ const w=per[ma], zo=plus(ma,6);
+    const cent=x=>Math.round(x*100)/100;
+    const afdracht=cent(w.omzet*pct/100);
+    const dagen=Object.keys(w.dagenSet);
+    return {ma, zo, van:w.van, tot:w.tot, omzet:cent(w.omzet), afdracht, uit:cent(w.omzet-afdracht),
+            dagen:dagen.length, leeg:dagen.filter(d=>d<vandaag&&!(w.dagenSet[d]>0)).length,
+            klaar:zo<vandaag, betaaldag:plus(zo,dag)}; })
+    .filter(w=>w.dagen>0);
+}
 async function mbOmzet(){
   const [kr]=await Promise.all([sb.rpc('mcr_omzet_kramen'), mbKraamInfo()]);
   if(kr.error)throw kr.error;
@@ -9346,6 +9369,42 @@ async function mbOmzet(){
       <div style="font-size:12px;color:var(--muted);margin-top:3px;text-align:right">pin ${veiligTekst(gL(pM,v))}${conM?` &middot; contant ${veiligTekst(gL(cM,v))}`:''}${afdrM>0?` &middot; na ${afdrM}% afdracht: <b style="color:var(--text)">${veiligTekst(gL(tM*(100-afdrM)/100,v))}</b>`:''}</div>`;
   });
   uit+='</div>';
+
+  // Uitbetaling door de markt. In Liverpool lopen alle betalingen via de kassa's van de
+  // organisatie (Underbelly, via Dines): die betaalt elke vrijdag de week ervoor uit
+  // (maandag t/m zondag), min de afdracht. Hier staat per week wat er binnen hoort te komen.
+  // Altijd over het hele seizoen, los van de gekozen periode.
+  for(const m of Object.keys(MB_UITB)){
+    const kM=kramenAlle.filter(k=>vestK(k.id)===m); if(!kM.length)continue;
+    const afU=kM.map(k=>(MB_KRAAM_INFO[k.id]||{}).afdracht||0), pctU=afU.every(x=>x===afU[0])?afU[0]:0;
+    if(!(pctU>0))continue;
+    const cfg=MB_UITB[m], v=marktValuta(m), ids=kM.map(k=>k.id);
+    let bron=alle;
+    if(ophVan>seizVan||ophTot<vandaag){
+      const heel=await sb.rpc('mcr_omzet_dagen',{p_van:seizVan,p_tot:vandaag}).then(x=>x,()=>({data:null}));
+      if(heel&&!heel.error&&Array.isArray(heel.data))bron=heel.data; else continue;
+    }
+    const weken=mbUitbWeken(bron.filter(r=>ids.includes(r.kraam_id)),pctU,cfg.dag,vandaag);
+    if(!weken.length)continue;
+    const volgende=weken.filter(w=>w.klaar&&w.betaaldag>=vandaag).sort((x,y)=>x.betaaldag<y.betaaldag?-1:1)[0];
+    const totUit=weken.filter(w=>w.klaar).reduce((a,w)=>a+w.uit,0);
+    uit+=`<div class="mb-kaart"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap;margin-bottom:4px">
+        <div style="font-size:15px;font-weight:700">Uitbetaling ${veiligTekst(cfg.naam)}${meer?' &middot; '+veiligTekst(mNaam(m)):''}</div>
+        ${volgende?`<div style="font-size:13px">Volgende: <b>${veiligTekst(mbOmzDagNaam(volgende.betaaldag))}</b> &middot; <b style="color:#0F7A52;font-variant-numeric:tabular-nums">${veiligTekst(gL(volgende.uit,v))}</b></div>`:''}</div>
+      <div style="font-size:12px;color:var(--muted);margin-bottom:8px">Per week (maandag t/m zondag), uitbetaald op de vrijdag erna &middot; omzet min ${pctU}% afdracht</div>
+      `
+      +weken.map(w=>{
+        const wanneer=!w.klaar?'<span style="color:#B45309;font-weight:600">week loopt nog</span>'
+          :w.betaaldag>=vandaag?`uitbetaling <b style="color:var(--text)">${veiligTekst(mbOmzDagNaam(w.betaaldag))}</b>${w.betaaldag===vandaag?' &middot; vandaag':''}`
+          :`uitbetaling was ${veiligTekst(mbOmzDagNaam(w.betaaldag))} &middot; hoort binnen te zijn`;
+        return `<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;padding:9px 0;border-top:1px solid var(--border)">
+          <div style="min-width:0"><div style="font-size:13.5px;font-weight:600">${veiligTekst(mbKort(w.van))}${w.tot!==w.van?' &ndash; '+veiligTekst(mbKort(w.tot)):''} <span style="font-weight:400;color:var(--muted);font-size:12px">&middot; ${w.dagen} ${w.dagen===1?'dag':'dagen'}</span></div>
+            <div style="font-size:12px;color:var(--muted);margin-top:2px">${wanneer}${w.leeg?` &middot; <span style="color:#B45309">${w.leeg} ${w.leeg===1?'dag':'dagen'} zonder omzet ingevuld</span>`:''}</div></div>
+          <div style="text-align:right;white-space:nowrap"><div style="font-size:16px;font-weight:700;font-variant-numeric:tabular-nums">${veiligTekst(gL(w.uit,v))}${!w.klaar?' <span style="font-size:11px;font-weight:400;color:var(--muted)">tot nu toe</span>':''}</div>
+            <div style="font-size:11.5px;color:var(--muted);font-variant-numeric:tabular-nums">${veiligTekst(gL(w.omzet,v))} &minus; ${veiligTekst(gL(w.afdracht,v))}</div></div></div>`; }).join('')
+      +`
+      <div style="font-size:12px;color:var(--muted);line-height:1.6;margin-top:8px">Afgesloten weken samen: <b style="color:var(--text)">${veiligTekst(gL(totUit,v))}</b>. Dit is wat je volgens de ingevulde dagtotalen zou moeten krijgen; of het ook echt is binnengekomen houdt de app niet bij.</div></div>`;
+  }
 
   if(!dagen.length){ uit+='<div class="mb-kaart">Geen marktdagen in deze periode.</div>';
     mbOmzDoel().innerHTML=uit; return; }
