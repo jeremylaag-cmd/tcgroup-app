@@ -6228,8 +6228,8 @@ function mpbDagbordHtml(){
       <span class="mpb-samen">${dg.dicht?'dicht':(sh.length?bezet+' van '+nodig+' plekken gevuld'+(vr?' · '+vr+(vr===1?' aanvraag':' aanvragen'):''):'')}
 </span>
       ${(()=>{ if(dg.dicht)return ''; const l=mpbLoon(dag,k.id); if(!l.loon&&!l.fc)return '';
-          return `<span class="mpb-fc"><span class="mpb-fc-l">Forecast</span>
-            <b${l.fc?'':' class="leeg"'}>${l.fc?veiligTekst(mbPondKort(l.fc)):'niet ingevuld'}</b>
+          return `<span class="mpb-fc"><span class="mpb-fc-l"${mbFcVorigeWeek()?' title="Omzet van dezelfde weekdag een week eerder"':''}>${mbFcVorigeWeek()?'Forecast &middot; vorige week':'Forecast'}</span>
+            <b${l.fc?'':' class="leeg"'}>${l.fc?veiligTekst(mbPondKort(l.fc)):(mbFcVorigeWeek()?'nog geen vorige week':'niet ingevuld')}</b>
             <span class="mpb-fc-s${l.rood?' rood':''}">gepland loon ${veiligTekst(mbPondKort(l.loon))}${l.pct!=null?' · '+Math.round(l.pct)+'%':''}</span></span>`; })()}
       <button class="mb-mini" style="margin-left:${(()=>{ if(dg.dicht)return 'auto'; const l=mpbLoon(dag,k.id); return (l.loon||l.fc)?'14px':'auto'; })()}" onclick="mpbNieuweDienst('${veiligJs(k.id)}','${dag}')">+ dienst</button></div>`;
     if(!dg.dicht&&sh.length)uit+=mdrPbKopHtml(k.id,dag);
@@ -8516,7 +8516,7 @@ async function mbDagrapport(){
       ${vast('Open van', veiligTekst(mbUur(r.open_van)))}
       ${vast('Open tot', veiligTekst(mbUur(r.open_tot)))}
       ${vast('Uren open', veiligTekst(mbNum(r.uren_open,1)))}
-      ${inv('Forecast (&pound;)','mbDF','number',r.forecast,'')}
+      ${mbFcVorigeWeek()?vast('Forecast = vorige week', r.forecast!=null?veiligTekst(mbPond(r.forecast)):'&mdash;'):inv('Forecast (&pound;)','mbDF','number',r.forecast,'')}
     </div>
     <div class="mb-veldrij">
       ${vast('Personeelsuren', veiligTekst(mbNum(r.personeelsuren,2)))}
@@ -9104,7 +9104,7 @@ async function mbCijfers(){
   const opForecast=(tot.forecast>0)?((tot.omzet/tot.forecast-1)*100):null;
   uit+='<div class="mb-rij4">'
     +tegel('Omzet t/m nu', veiligTekst(mbPondKort(tot.omzet)),
-       opForecast==null?'nog geen forecast ingevuld':`${opForecast>=0?'+':''}${mbProcent(opForecast)} op de forecast`,
+       opForecast==null?(mbFcVorigeWeek()?'nog geen vorige week om mee te vergelijken':'nog geen forecast ingevuld'):`${opForecast>=0?'+':''}${mbProcent(opForecast)} op ${mbFcVorigeWeek()?'vorige week':'de forecast'}`,
        opForecast==null?null:(opForecast>=0?'#0F7A52':'#B4472B'))
     +tegel('Prognose eindstand', prognose?veiligTekst(mbPondKort(prognose)):'&mdash;','het tempo tot nu, doorgetrokken')
     +tegel('Per personeelsuur', tot.uren>0?veiligTekst(mbPondKort(tot.omzet/tot.uren)):'&mdash;',
@@ -9211,6 +9211,11 @@ function mbOmzDagNaam(d){ return new Date(String(d)+'T00:00:00').toLocaleDateStr
 // afrekening. kosten = kosten van de kassa-aanbieder als % van de omzet, inclusief btw:
 // een schatting uit de afrekening van 16-22 nov 2026 (£ 264,22 op £ 8.124,00), want
 // Dines rekent niet precies een vast percentage.
+// Markten waar de forecast niet wordt ingevuld maar 'wat de kraam vorige week deed' is
+// (zelfde weekdag). De database rekent het uit (instelling forecast_bron = vorige_week);
+// dit is alleen voor de teksten op het scherm.
+const MB_FC_VORIGE_WEEK={LPL:true,PAR:true};
+function mbFcVorigeWeek(){ return !!MB_FC_VORIGE_WEEK[dezeMarkt()]; }
 const MB_UITB={LPL:{naam:'Underbelly',dag:5,btw:20,delen:[26,2],kosten:3.2524,kostenNaam:'Dines'}};
 // Wat er van een omzetbedrag overblijft. Zonder afspraak in MB_UITB: omzet min het
 // afdrachtpercentage van de kraam. Met: afdracht inclusief btw (per post afgerond) en de
