@@ -8190,6 +8190,8 @@ async function mbRondeDetail(id){
     const som=k=>m.reduce((a,r)=>a+Number(r[k]||0),0);
     const teBet=m.filter(r=>Number(r.netto)>0), isBet=teBet.filter(r=>r.betaald_op);
     const nogHier=teBet.filter(r=>!r.betaald_op).reduce((a,r)=>a+Number(r.netto||0),0), nogOud=oud.reduce((a,r)=>a+Number(r.netto||0),0);
+    // Doorgeschoven én factuur ontvangen: die gaan mee in deze betaling (Revolut-bestand).
+    const oudMee=oud.filter(x=>x.ontvangen_op), meeOud=oudMee.reduce((a,r)=>a+Number(r.netto||0),0);
     const vast=m.some(r=>r.vastgezet_op), open=m.reduce((a,r)=>a+Number(r.open_n||0),0);
     const minW=m.filter(mbRondeMinWaarschuwing), geenBank=m.filter(r=>Number(r.netto)>0&&(marktUK()?!(r.sort_code&&r.bank_account):!r.iban)),
       geenSiret=marktFR()?m.filter(r=>Number(r.netto)>0&&!siretGeldig(r.utr)):[];
@@ -8211,7 +8213,7 @@ async function mbRondeDetail(id){
         ${som('borg_terug')?`<div><div class="mb-groot" style="color:#0F7A52">+${veiligTekst(mbPondKort(som('borg_terug')))}</div><div class="mb-klein">borg terug</div></div>`:''}
         <div><div class="mb-groot">${veiligTekst(mbPond(som('netto')))}</div><div class="mb-klein">over te maken</div></div>
         <div><div class="mb-groot" style="color:${teBet.length&&isBet.length===teBet.length?'#0F7A52':'inherit'}">${isBet.length} van ${teBet.length}</div><div class="mb-klein">betaald${nogHier>0?' &middot; nog '+veiligTekst(mbPond(nogHier)):''}</div></div>
-        ${oud.length?`<div><div class="mb-groot" style="color:#B45309">${veiligTekst(mbPond(nogOud))}</div><div class="mb-klein">nog open uit eerdere rondes (${oud.length})</div></div>`:''}
+        ${oud.length?`<div><div class="mb-groot" style="color:#B45309">${veiligTekst(mbPond(nogOud))}</div><div class="mb-klein">nog open uit eerdere rondes (${oud.length})${oudMee.length?' &middot; '+veiligTekst(mbPond(meeOud))+' gaat mee':''}</div></div>`:''}
       </div>`;
     const meld=[];
     if(!R.afgelopen)meld.push('Deze ronde loopt nog: de bedragen kunnen nog veranderen.');
@@ -8227,15 +8229,20 @@ async function mbRondeDetail(id){
       t+=`<div class="mb-kaart" style="border-left:4px solid #B45309">
         <div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap"><div style="font-size:15px;font-weight:700;flex:1 1 220px">Nog niet betaald uit eerdere rondes <span style="color:#B45309">(${oud.length})</span></div>
           <div style="font-size:15px;font-weight:700;font-variant-numeric:tabular-nums">${veiligTekst(mbPond(nogOud))}</div></div>
-        <div style="font-size:12px;color:var(--muted);line-height:1.55;margin:2px 0 8px">Deze mensen schuiven door naar deze betaling. Vink af zodra je hebt overgemaakt; zonder factuur in de app kun je niet afvinken.</div>`;
+        <div style="font-size:12px;color:var(--muted);line-height:1.55;margin:2px 0 8px">Vink <b>factuur ontvangen</b> aan zodra de factuur van die ronde binnen is: dan gaat het bedrag mee in deze betaling${marktUK()?' (Revolut-bestand)':''}. Vink <b>betaald</b> aan zodra je hebt overgemaakt. Zonder factuur in de app kun je niets aanvinken.</div>
+        <div style="font-size:12.5px;font-weight:600;color:${oudMee.length?'#2A4EA8':'var(--muted)'};margin-bottom:6px">${oudMee.length?`Gaat mee in deze betaling: ${veiligTekst(mbPond(meeOud))} (${oudMee.length} van ${oud.length})`:'Nog niemand gaat mee: er staat geen factuur op ontvangen.'}</div>`;
       oud.forEach(x=>{
-        const stt=x.ontvangen_op?mbChip('factuur ontvangen','#2A4EA8','#EEF4FF'):x.factuur_id?mbChip('factuur gemaakt','#6B6A66','#F3F2EE'):mbChip('geen factuur','#B4472B','#FBEDE9');
-        t+=`<label style="display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--border);cursor:${x.factuur_id?'pointer':'default'}">
-          <input type="checkbox" style="width:18px;height:18px;flex-shrink:0"${x.factuur_id?` onchange="mbBetaaldZet('${veiligJs(x.factuur_id)}',this)"`:' disabled title="Nog geen factuur in de app"'}>
-          <span style="flex:1 1 160px;min-width:0"><span style="font-size:13.5px;font-weight:600">${veiligTekst(x.naam)}</span>
-            <span style="display:block;font-size:11.5px;color:var(--muted)">ronde ${veiligTekst(x.ronde.nummer)} &middot; ${veiligTekst(mbKort(x.ronde.periode_van))} &ndash; ${veiligTekst(mbKort(x.ronde.periode_tot))}${x.factuur_nummer?' &middot; '+veiligTekst(x.factuur_nummer):''}</span></span>
-          ${stt}
-          <span style="font-size:13.5px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap;min-width:76px;text-align:right">${veiligTekst(mbPond(x.netto))}</span></label>`;
+        const rn=veiligTekst(x.ronde.nummer);
+        t+=`<div style="display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap;padding:9px 0;border-top:1px solid var(--border)">
+          <span style="flex:1 1 150px;min-width:0"><span style="font-size:13.5px;font-weight:600">${veiligTekst(x.naam)}</span>
+            <span style="display:block;font-size:11.5px;color:var(--muted)">ronde ${rn} &middot; ${veiligTekst(mbKort(x.ronde.periode_van))} &ndash; ${veiligTekst(mbKort(x.ronde.periode_tot))}${x.factuur_nummer?' &middot; '+veiligTekst(x.factuur_nummer):''}</span></span>
+          <span style="font-size:13.5px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap;min-width:76px;text-align:right">${veiligTekst(mbPond(x.netto))}</span>
+          ${x.factuur_id?`<span style="display:flex;align-items:center;gap:6px 14px;flex-wrap:wrap;flex:0 1 auto">
+            <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:12.5px;font-weight:600;color:${x.ontvangen_op?'#2A4EA8':'inherit'}" title="${x.ontvangen_op?'Ontvangen op '+veiligTekst(mbKlokDatum(x.ontvangen_op))+'; gaat mee in deze betaling':'Vink aan als de factuur binnen is'}">
+              <input type="checkbox" style="width:18px;height:18px;flex-shrink:0"${x.ontvangen_op?' checked':''} onchange="mbOntvZet('${veiligJs(x.factuur_id)}',this)">factuur ontvangen ronde ${rn}</label>
+            <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:12.5px" title="Vink aan als je hebt overgemaakt">
+              <input type="checkbox" style="width:18px;height:18px;flex-shrink:0" onchange="mbBetaaldZet('${veiligJs(x.factuur_id)}',this)">betaald</label></span>`
+            :mbChip('geen factuur','#B4472B','#FBEDE9')}</div>`;
       });
       t+='</div>';
     }
@@ -8292,6 +8299,14 @@ async function mbBetaaldZet(id,vak){
   if(vak)vak.disabled=true;
   try{ const{error}=await sb.rpc('mcr_factuur_stempel',{p_factuur:id,p_wat:'betaald'}); if(error)throw error;
        toast(vak&&vak.checked?'Op betaald gezet':'Staat weer op niet betaald'); mbRondeDetail(MB_RONDE); }
+  catch(e){ if(vak){ vak.disabled=false; vak.checked=!vak.checked; } alert(mbFout(e)); }
+}
+// Afvinken dat een factuur binnen is (ook voor wie uit een eerdere ronde is doorgeschoven).
+// De server wisselt de stand om, net als bij betaald.
+async function mbOntvZet(id,vak){
+  if(vak)vak.disabled=true;
+  try{ const{error}=await sb.rpc('mcr_factuur_stempel',{p_factuur:id,p_wat:'ontvangen'}); if(error)throw error;
+       toast(vak&&vak.checked?'Factuur ontvangen: gaat mee in deze betaling':'Staat weer op niet ontvangen'); mbRondeDetail(MB_RONDE); }
   catch(e){ if(vak){ vak.disabled=false; vak.checked=!vak.checked; } alert(mbFout(e)); }
 }
 async function mbRondeAllesBetaald(knop){
