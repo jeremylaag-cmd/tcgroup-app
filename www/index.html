@@ -4429,6 +4429,11 @@ const CREW_NL={
 'You':'Jij','Mobile':'Mobiel','Address':'Adres','Postcode':'Postcode','Town':'Plaats','Polo size':'Polomaat','Your long sleeve work polo: S, M, L, XL …':'Je werkpolo met lange mouw: S, M, L, XL …',
 'Required. Both the IBAN and the account number are needed before you can be paid.':'Verplicht. Zowel het IBAN als het rekeningnummer zijn nodig voordat je betaald kunt worden.',
 'Required.':'Verplicht.','Required. 6 digits.':'Verplicht. 6 cijfers.',
+'Uniform return':'Kleding inleveren','Still to hand in':'Nog in te leveren','Handed in':'Ingeleverd','Fine':'In orde','Damaged':'Beschadigd','undo':'terugdraaien','Undone':'Teruggedraaid',
+'Save as damaged':'Opslaan als beschadigd','Saved as damaged':'Opgeslagen als beschadigd','not handed in':'niet ingeleverd','Deposit paid back by Bram':'Borg terugbetaald door Bram',
+'last shift today':'laatste shift vandaag','no shifts planned':'geen shifts gepland','Nobody has uniform out.':'Niemand heeft kleding uit.',
+'Say what is wrong with it, so Bram can decide about the deposit.':'Vul in wat er mis mee is, zodat Bram over de borg kan beslissen.',
+'The deposit has already been paid back. Ask Bram to change this.':'De borg is al terugbetaald. Vraag Bram om dit te wijzigen.',
 'Add your IBAN, account number and sort code.':'Vul je IBAN, rekeningnummer en sort code in.','Without them your invoice cannot be paid, and it moves to the next payment round.':'Zonder kan je factuur niet betaald worden en schuift hij door naar de volgende betaalronde.',
 'Add your sort code (6 digits) first, under Me. Without it an invoice cannot be paid.':'Vul eerst je sort code (6 cijfers) in, onder Ik. Zonder kan een factuur niet betaald worden.',
 'Add your sort code: 6 digits, for example 60-16-13. Without it you cannot be paid.':'Vul je sort code in: 6 cijfers, bijvoorbeeld 60-16-13. Zonder kun je niet betaald worden.','Account number':'Rekeningnummer','Sort code —':'Sort code —','optional':'optioneel','UTR number —':'UTR-nummer —',
@@ -10013,6 +10018,176 @@ async function mbNaarMinimum(id){
 // Zoeken bij Mensen: op naam, e-mail of telefoon; blijft staan na Opslaan.
 let MB_ZOEK='';
 const mbZoekSleutel=m=>[m.naam,m.email,m.telefoon,String(m.telefoon||'').replace(/\D/g,'')].filter(Boolean).join(' ').toLowerCase();
+// ── Kledingborg: wie heeft ingeleverd, wat gaat terug, wat is terugbetaald ────────────
+// De manager vinkt het inleveren af (Uniform return); hier beslist Bram over beschadigde
+// stukken, downloadt hij het betaalbestand en vinkt hij af wat is overgemaakt.
+let MB_BORG=[], MB_BORG_OPEN=false;
+async function mbBorg(){
+  const el=document.getElementById('mbBorgKaart'); if(!el)return;
+  try{
+    const{data,error}=await sb.rpc('mcr_borg_overzicht'); if(error)throw error;
+    MB_BORG=data||[];
+    el.innerHTML=mbBorgHtml();
+  }catch(e){ el.innerHTML=''; console.warn('Kledingborg niet geladen',e); }
+}
+function mbBorgStukken(r){ return ['polo','schort'].filter(k=>Number(r[k])>0); }
+function mbBorgNaamStuk(k){ return k==='polo'?'polo':'schort'; }
+function mbBorgUit(r){ return mbBorgStukken(r).filter(k=>!r[k+'_staat']); }
+function mbBorgHtml(){
+  const L=MB_BORG; if(!L.length)return '';
+  const som=(l,f)=>l.reduce((a,r)=>a+Number(f(r)||0),0);
+  const borgVan=(r,k)=>Number(r[k])*Number(r['borg_'+k]||0);
+  const metBorg=L.filter(r=>Number(r.ingehouden)>0);
+  const klaar=L.filter(r=>Number(r.open)>0), betaald=L.filter(r=>Number(r.betaald)>0);
+  const wacht=[]; L.forEach(r=>mbBorgStukken(r).forEach(k=>{ if(r[k+'_staat']==='beschadigd'&&!r[k+'_besluit'])wacht.push({r,k}); }));
+  const uit=L.filter(r=>mbBorgUit(r).length);
+  const uitBorg=som(uit,r=>Math.min(Number(r.ingehouden)-Number(r.terug)-Number(r.houden)-Number(r.wacht), mbBorgUit(r).reduce((a,k)=>a+borgVan(r,k),0)));
+  const dicht=L.some(r=>r.dicht), sluit=L[0].sluit;
+  const tegel=(groot,klein,kleur)=>`<div style="flex:1 1 130px;min-width:0"><div class="mb-groot"${kleur?` style="color:${kleur}"`:''}>${groot}</div><div class="mb-klein">${klein}</div></div>`;
+  let t=`<div class="mb-kaart">
+    <div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap"><div style="font-size:15px;font-weight:700;flex:1 1 200px">Kledingborg</div>
+      <div style="font-size:12px;color:${dicht?'#B4472B':'var(--muted)'}">${sluit?(dicht?'Inleveren is gesloten sinds '+veiligTekst(mbKort(sluit)):'Inleveren kan t/m '+veiligTekst(mbKort(sluit))+' (laatste marktdag)'):''}</div></div>
+    <div style="display:flex;gap:14px 22px;flex-wrap:wrap;margin-top:10px">
+      ${tegel(veiligTekst(mbPondKort(som(metBorg,r=>r.ingehouden))),`ingehouden &middot; ${metBorg.length} ${metBorg.length===1?'persoon':'mensen'}`)}
+      ${tegel(veiligTekst(mbPond(som(klaar,r=>r.open))),`klaar om terug te betalen &middot; ${klaar.length}`,klaar.length?'#2A4EA8':'')}
+      ${tegel(veiligTekst(mbPondKort(Math.max(0,uitBorg))),`nog niet ingeleverd &middot; ${uit.length}`,'')}
+      ${tegel(veiligTekst(mbPond(som(betaald,r=>r.betaald))),`terugbetaald &middot; ${betaald.length}${som(L,r=>r.houden)>0?' &middot; gehouden '+veiligTekst(mbPond(som(L,r=>r.houden))):''}`,betaald.length?'#0F7A52':'')}
+    </div>`;
+  if(wacht.length){
+    t+=`<div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border)"><div style="font-size:13px;font-weight:700;color:#B45309">Wacht op jouw beslissing (${wacht.length})</div>`;
+    wacht.forEach(({r,k})=>{
+      const b=borgVan(r,k), id=veiligJs(r.id);
+      t+=`<div style="padding:9px 0;border-top:1px solid var(--border);margin-top:8px">
+        <div style="display:flex;justify-content:space-between;gap:8px"><span style="font-size:13.5px;font-weight:600">${veiligTekst(r.naam)} &middot; ${mbBorgNaamStuk(k)} beschadigd</span><span style="font-size:13.5px;font-weight:700;white-space:nowrap">${veiligTekst(mbPond(b))}</span></div>
+        <div style="font-size:12.5px;color:#5B3A07;background:#FEF6E7;border-radius:9px;padding:7px 10px;margin-top:5px">${veiligTekst(r[k+'_opmerking']||'geen toelichting')}</div>
+        <div style="font-size:11.5px;color:var(--muted);margin-top:4px">${r[k+'_door']?'door '+veiligTekst(r[k+'_door'])+', ':''}${veiligTekst(mbKlokDatum(r[k+'_op']))}${Number(r.ingehouden)<=0?' &middot; bij deze persoon is nog geen borg ingehouden':''}</div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+          <button class="mb-mini" onclick="mbBorgBesluit('${id}','${k}','terug',this)">Borg teruggeven</button>
+          <button class="mb-mini rood" onclick="mbBorgBesluit('${id}','${k}','houden',this)">Borg houden</button></div></div>`;
+    });
+    t+='</div>';
+  }
+  const regel=(r)=>{
+    const st=mbBorgStukken(r).filter(k=>r[k+'_staat']).map(k=>{
+      const s=r[k+'_staat'], b=r[k+'_besluit'];
+      return mbBorgNaamStuk(k)+' '+(s==='goed'?'in orde':'beschadigd'+(b==='houden'?', borg gehouden':b==='terug'?', borg terug':', wacht op jou'))
+        +(s==='beschadigd'&&b?` <button class="mb-mini" style="padding:2px 7px;font-size:11px" onclick="mbBorgBesluit('${veiligJs(r.id)}','${k}',null,this)">wijzig</button>`:'');
+    });
+    const wie=mbBorgStukken(r).map(k=>r[k+'_door']).filter(Boolean)[0], wanneer=mbBorgStukken(r).map(k=>r[k+'_op']).filter(Boolean).sort().pop();
+    return st.join(' &middot; ')+(wie||wanneer?` &middot; ${wie?'bij '+veiligTekst(wie)+', ':''}${veiligTekst(mbKlokDatum(wanneer))}`:'');
+  };
+  if(klaar.length){
+    t+=`<div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border)">
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><div style="font-size:13px;font-weight:700;flex:1 1 180px">Klaar om terug te betalen (${klaar.length}) &middot; ${veiligTekst(mbPond(som(klaar,r=>r.open)))}</div>
+        ${marktUK()?`<button class="mb-mini" onclick="mbBorgCsv('revolut')" title="CSV voor Revolut Business: Transfers > New > Bulk">Revolut-bestand</button>`:''}
+        <button class="mb-mini" onclick="mbBorgCsv('lijst')">Betaallijst (Excel)</button></div>
+      <div style="font-size:12px;color:var(--muted);line-height:1.5;margin:4px 0 2px">De borg gaat terug als losse betaling, zonder factuur. Vink af zodra je hebt overgemaakt.</div>`;
+    klaar.forEach(r=>{
+      const bank=marktUK()?(r.sort_code&&r.bank_account):!!r.iban;
+      t+=`<label style="display:flex;align-items:center;gap:10px;padding:9px 0;border-top:1px solid var(--border);cursor:pointer">
+        <input type="checkbox" style="width:20px;height:20px;flex-shrink:0" aria-label="Borg terugbetaald: ${veiligTekst(r.naam)}" onchange="mbBorgBetaald('${veiligJs(r.id)}',this)">
+        <span style="flex:1 1 160px;min-width:0"><span style="font-size:13.5px;font-weight:600">${veiligTekst(r.naam)}</span>${r.manager?' <span style="font-size:11px;color:var(--muted)">kraammanager</span>':''}
+          <span style="display:block;font-size:11.5px;color:var(--muted)">${regel(r)}${bank?'':' &middot; <span style="color:#B4472B">geen bankgegevens</span>'}</span></span>
+        <span style="font-size:13.5px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap">${veiligTekst(mbPond(r.open))}</span></label>`;
+    });
+    t+='</div>';
+  }
+  if(betaald.length){
+    t+=`<div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border)"><div style="font-size:13px;font-weight:700;color:#0F7A52">Terugbetaald (${betaald.length})</div>`;
+    betaald.forEach(r=>{
+      t+=`<label style="display:flex;align-items:center;gap:10px;padding:9px 0;border-top:1px solid var(--border);margin-top:6px;cursor:pointer">
+        <input type="checkbox" checked style="width:20px;height:20px;flex-shrink:0" aria-label="Borg terugbetaald: ${veiligTekst(r.naam)}" title="Haal weg als het nog niet is overgemaakt" onchange="mbBorgBetaald('${veiligJs(r.id)}',this)">
+        <span style="flex:1 1 160px;min-width:0"><span style="font-size:13.5px;font-weight:600">${veiligTekst(r.naam)}</span>
+          <span style="display:block;font-size:11.5px;color:var(--muted)">overgemaakt ${veiligTekst(mbKlokDatum(r.betaald_op))}${Number(r.open)>0?' &middot; nog '+veiligTekst(mbPond(r.open))+' open':''}</span></span>
+        <span style="font-size:13.5px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap">${veiligTekst(mbPond(r.betaald))}</span></label>`;
+    });
+    t+='</div>';
+  }
+  if(uit.length){
+    const v=mbVandaagStr();
+    uit.sort((a,b)=>String(a.laatste||'9999').localeCompare(String(b.laatste||'9999'))||String(a.naam).localeCompare(String(b.naam)));
+    t+=`<details style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border)"${MB_BORG_OPEN?' open':''} ontoggle="MB_BORG_OPEN=this.open">
+      <summary style="font-size:13px;font-weight:700;cursor:pointer">Nog niet ingeleverd (${uit.length})${dicht?' &middot; <span style="color:#B4472B;font-weight:600">borg blijft staan</span>':''}</summary>
+      <div style="font-size:12px;color:var(--muted);line-height:1.5;margin:6px 0 2px">De kraammanagers vinken dit af in hun app (Team &rsaquo; Uniform return). Hun eigen kleding vink jij hier af.</div>`;
+    uit.forEach(r=>{
+      const d=r.laatste?String(r.laatste).slice(0,10):'';
+      const wanneer=!d?'geen shifts gepland':d===v?'<span style="color:#B45309;font-weight:600">laatste shift vandaag</span>':'laatste shift '+veiligTekst(mbKort(d));
+      t+=`<div style="padding:9px 0;border-top:1px solid var(--border);margin-top:6px">
+        <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><span style="font-size:13.5px;font-weight:600">${veiligTekst(r.naam)}${r.manager?' <span style="font-size:11px;color:var(--muted);font-weight:500">kraammanager</span>':''}</span>
+          <span style="font-size:12px;color:var(--muted)">${wanneer}${Number(r.ingehouden)>0?'':' &middot; nog geen borg ingehouden'}</span></div>
+        ${mbBorgUit(r).map(k=>`<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:6px">
+          <span style="font-size:13px">${mbBorgNaamStuk(k)}${Number(r[k])>1?' &times;'+Number(r[k]):''}${k==='polo'&&r.maat?' <span style="color:var(--muted)">'+veiligTekst(r.maat)+'</span>':''}</span>
+          <span style="display:flex;gap:6px"><button class="mb-mini" onclick="mbBorgInname('${veiligJs(r.id)}','${k}','goed',this)">In orde</button>
+            <button class="mb-mini" onclick="mbBorgInname('${veiligJs(r.id)}','${k}','beschadigd',this)">Beschadigd</button></span></div>`).join('')}
+      </div>`;
+    });
+    t+='</details>';
+  }
+  const ing=L.filter(r=>mbBorgStukken(r).some(k=>r[k+'_staat'])&&!(Number(r.open)>0)&&!(Number(r.betaald)>0)&&!mbBorgStukken(r).some(k=>r[k+'_staat']==='beschadigd'&&!r[k+'_besluit']));
+  if(ing.length){
+    t+=`<details style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border)"><summary style="font-size:13px;font-weight:700;cursor:pointer">Ingeleverd, niets terug te betalen (${ing.length})</summary>`;
+    ing.forEach(r=>{ t+=`<div style="padding:8px 0;border-top:1px solid var(--border);margin-top:6px"><div style="font-size:13.5px;font-weight:600">${veiligTekst(r.naam)}</div>
+      <div style="font-size:11.5px;color:var(--muted)">${regel(r)}${Number(r.ingehouden)>0?'':' &middot; er was geen borg ingehouden'}
+        ${mbBorgStukken(r).filter(k=>r[k+'_staat']).map(k=>`<button class="mb-mini" style="padding:2px 7px;font-size:11px;margin-left:4px" onclick="mbBorgInname('${veiligJs(r.id)}','${k}',null,this)">${mbBorgNaamStuk(k)} terugzetten</button>`).join('')}</div></div>`; });
+    t+='</details>';
+  }
+  return t+'</div>';
+}
+async function mbBorgInname(id,soort,staat,knop){
+  let opm=null;
+  if(staat==='beschadigd'){
+    opm=prompt('Wat is er mis met het kledingstuk?',''); if(opm==null)return;
+    if(opm.trim().length<3){ alert('Vul in wat er mis is.'); return; }
+  }
+  if(knop)knop.disabled=true;
+  try{ const{error}=await sb.rpc('mcr_inname_zetten',{p_id:id,p_soort:soort,p_staat:staat,p_opmerking:opm}); if(error)throw error;
+       toast(staat==='goed'?'Ingeleverd':staat==='beschadigd'?'Als beschadigd ingeleverd':'Teruggezet'); await mbBorg(); }
+  catch(e){ if(knop)knop.disabled=false; alert(mbFout(e)); }
+}
+async function mbBorgBesluit(id,soort,besluit,knop){
+  if(knop)knop.disabled=true;
+  try{ const{error}=await sb.rpc('mcr_inname_besluit',{p_id:id,p_soort:soort,p_besluit:besluit}); if(error)throw error;
+       toast(besluit==='terug'?'Borg gaat terug':besluit==='houden'?'Borg wordt gehouden':'Beslissing teruggezet'); await mbBorg(); }
+  catch(e){ if(knop)knop.disabled=false; alert(mbFout(e)); }
+}
+async function mbBorgBetaald(id,vak){
+  if(vak)vak.disabled=true;
+  try{ const{error}=await sb.rpc('mcr_borg_terug_betaald',{p_id:id,p_aan:!!(vak&&vak.checked)}); if(error)throw error;
+       toast(vak&&vak.checked?'Borg op terugbetaald gezet':'Staat weer op niet terugbetaald'); await mbBorg(); }
+  catch(e){ if(vak){ vak.disabled=false; vak.checked=!vak.checked; } alert(mbFout(e)); }
+}
+// revolut: zelfde kolommen als het Revolut-bestand van de betaalronde (alleen Britse markten).
+// lijst: naam, bankgegevens en bedrag om over te nemen in een bank zonder bulk-upload (myPOS).
+function mbBorgCsv(soort){
+  const klaar=MB_BORG.filter(r=>Number(r.open)>0);
+  if(!klaar.length){ alert('Er staat geen borg klaar om terug te betalen.'); return; }
+  const ref='TCG deposit';
+  if(soort==='revolut'){
+    const q=v=>{ const s=String(v==null?'':v); return /[",\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s; };
+    const rijen=[['Name','Recipient type','Account number','Sort code','Recipient bank country','Currency','Amount','Payment reference']];
+    const zonder=[], eenNaam=[];
+    klaar.forEach(r=>{
+      const sc=String(r.sort_code||'').replace(/\D/g,''), ac=String(r.bank_account||'').replace(/\D/g,'');
+      const naam=String(r.naam||'').replace(/\s+/g,' ').trim().slice(0,80);
+      if(sc.length!==6||ac.length<6){ zonder.push(r.naam); return; }
+      if(naam.split(' ').length<2){ eenNaam.push(r.naam); return; }
+      rijen.push([naam,'INDIVIDUAL',ac.padStart(8,'0'),sc,'GB','GBP',Number(r.open).toFixed(2),ref]);
+    });
+    if(rijen.length<2){ alert('Niemand heeft geldige bankgegevens.'+(zonder.length?'\n\nSort code of rekeningnummer ontbreekt: '+zonder.join(', '):'')); return; }
+    mbBestandDelen(rijen.map(r=>r.map(q).join(',')).join('\r\n')+'\r\n',marktNaam(dezeMarkt())+' borg terug revolut.csv','text/csv;charset=utf-8');
+    toast((rijen.length-1)+' betalingen in het Revolut-bestand');
+    const meld=[];
+    if(zonder.length)meld.push('Sort code of rekeningnummer ontbreekt of klopt niet: '+zonder.join(', '));
+    if(eenNaam.length)meld.push('Revolut wil een voor- en achternaam: '+eenNaam.join(', '));
+    if(meld.length)alert('Niet in het Revolut-bestand:\n\n'+meld.join('\n'));
+    return;
+  }
+  const g=n=>(Number(n)||0).toFixed(2).replace('.',',');
+  const q=v=>{ const s=String(v==null?'':v); return /[";\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s; };
+  const kop=['Naam','IBAN','Sort code','Rekeningnummer','Bedrag','Valuta','Omschrijving'];
+  const rijen=klaar.map(r=>[r.naam,r.iban||'',r.sort_code||'',r.bank_account||'',g(r.open),marktValuta(),ref]);
+  mbBestandDelen('﻿'+[kop,...rijen].map(r=>r.map(q).join(';')).join('\r\n')+'\r\n',marktNaam(dezeMarkt())+' borg terug betaallijst.csv','text/csv;charset=utf-8');
+}
 function mbMensenZoek(w){
   MB_ZOEK=w||'';
   const q=MB_ZOEK.trim().toLowerCase().split(/\s+/).filter(Boolean);
@@ -10051,7 +10226,7 @@ async function mbMensen(){
   </div>
   <div id="mbZoekLeeg" class="mb-kaart" style="display:none;color:var(--muted);font-size:13px">Niemand gevonden met deze naam.</div>`;
   uit+=`<datalist id="mbViaLijst">${Object.keys(via).sort((a,b)=>a.localeCompare(b)).map(v=>`<option value="${veiligTekst(v)}">`).join('')}</datalist>`;
-  uit+='<div id="mbMensenBoven"></div>';
+  uit+='<div id="mbMensenBoven"></div><div id="mbBorgKaart"></div>';
   uit+=`<div id="mbMensBalk" style="display:none;position:sticky;top:0;z-index:20;margin-bottom:10px;padding:10px 14px;border-radius:12px;background:#FFFBEB;border:1.5px solid #F3D9A4;align-items:center;gap:10px;flex-wrap:wrap">
     <span id="mbMensBalkTekst" style="font-size:13px;color:#8A5307;font-weight:600;flex:1 1 200px"></span>
     <button class="mb-mini" onclick="mbMensenTerugzetten()">Terugzetten</button>
@@ -10129,6 +10304,7 @@ async function mbMensen(){
 
   uit+='<div id="mbPersoonPaneel"></div>';
   document.getElementById('mbInhoud').innerHTML=uit;
+  mbBorg();   // kaart Kledingborg laadt los, zodat Mensen niet wacht
   const bovenEl=document.getElementById('mbMensenBoven');
   const onder=(marktUK()||marktFR())?actief.filter(mbOnderMin):[];   // Brits minimumloon, in Parijs het Franse SMIC
   let minBlok='';
@@ -11378,7 +11554,7 @@ async function mcrGaNu(tab,stil){
   if(MCR_WACHT && tab!=='me')tab='me';
   if(tab!=='shifts')MCR_SHIFT_OPEN=null;
   if(['rota','stall','agenda','close','team'].includes(tab) && !MCR_MGR)tab='shifts';
-  if(tab!=='team'){ MGR_TEAM_OPEN=null; if(tab!=='close')MGR_TEAM_TERUG=false; }
+  if(tab!=='team'){ MGR_TEAM_OPEN=null; MGR_INN=false; MGR_INN_OPM=null; if(tab!=='close')MGR_TEAM_TERUG=false; }
   if(tab!=='agenda'){ MGR_AG_OPEN=null; if(typeof agkDetailSluit==='function')agkDetailSluit('mg'); }
   // Een manager werkt niet zelf: geen inklokken, eigen uren of facturen.
   if(MCR_MGR && ['shifts','open','avail','clock','hours','invoice'].includes(tab))tab='rota';
@@ -13119,7 +13295,7 @@ function mgrClBezig(){
   if(typeof MCR_TAB==='undefined')return false;
   if(MCR_TAB==='close')return MGR_CL.stap>1||Object.values(MGR_CL.open).some(Boolean)||Object.values(MGR_CL.beoOpen).some(Boolean)
                             ||Object.values(MGR_CL.toevoeg||{}).some(Boolean);
-  if(MCR_TAB==='team')return !!MGR_TEAM_OPEN;
+  if(MCR_TAB==='team')return !!MGR_TEAM_OPEN||MGR_INN;
   // Rota met het blok Today ververst zichzelf al stil (mgrRotaStil, elke 30 s);
   // het gewone live-herladen zou het scherm laten knipperen en bovenaan zetten.
   if(MCR_TAB==='rota')return !MGR_DAG&&MGR_VANDAAG_TOON;
@@ -13539,19 +13715,113 @@ let MGR_TEAM=[], MGR_TEAM_OPEN=null, MGR_TEAM_ZOEK='', MGR_TEAM_TERUG=false, MGR
 function mgrPond(n){ n=Number(n)||0; return '£'+(Number.isInteger(n)?n:n.toFixed(2)); }
 function mgrTeamNaar(id){ MGR_TEAM_OPEN=id; MGR_TEAM_TERUG=true; MGR_TEAM_ZOEK=''; mcrGa('team'); }
 async function mcrTeam(){
-  const [{data,error},bg]=await Promise.all([sb.rpc('mgr_team'),sb.rpc('mgr_borg').then(x=>x,()=>({data:null}))]);
+  const [{data,error},bg,inn]=await Promise.all([sb.rpc('mgr_team'),sb.rpc('mgr_borg').then(x=>x,()=>({data:null})),
+    sb.rpc('mgr_inname_lijst').then(x=>x,()=>({data:null}))]);
   if(error)throw error;
   MGR_TEAM=data||[];
   const b=bg&&!bg.error&&bg.data&&bg.data[0];
   if(b)MGR_BORG={polo:Number(b.polo)||0,schort:Number(b.schort)||0};
+  MGR_INN_LIJST=(inn&&!inn.error&&inn.data)||[];
+  if(MGR_INN){ mgrInnToon(); return; }
   let uit='';
+  if(MGR_INN_LIJST.length){
+    const t=mgrInnTeller();
+    uit+=`<button class="mcr-kaart" style="display:flex;width:100%;text-align:left;align-items:center;gap:10px;cursor:pointer;font-family:var(--font)" onclick="MGR_INN=true;MGR_INN_OPM=null;mgrInnToon()">
+      <span style="flex:1;min-width:0"><span style="display:block;font-size:14.5px;font-weight:700;color:#1A1917">Uniform return</span>
+        <span style="display:block;font-size:12.5px;color:#6B6A66;margin-top:2px">${t.klaar} of ${t.alle} handed in &middot; tick off what comes back</span></span>
+      <span style="font-size:22px;color:#94938E;line-height:1" aria-hidden="true">&rsaquo;</span></button>`;
+  }
   if(MGR_TEAM_TERUG)uit+=`<button class="mcr-knop licht" style="margin-bottom:12px" onclick="MGR_TEAM_TERUG=false;MGR_TEAM_OPEN=null;mcrGa('close')">&lsaquo; Back to Close day</button>`;
   uit+=`<input class="mcr-veld" placeholder="Search a name" value="${veiligTekst(MGR_TEAM_ZOEK)}" oninput="MGR_TEAM_ZOEK=this.value;mgrTeamLijst()" style="margin-bottom:12px">
     <div id="mgrTeamLijst"></div>
-    <div style="font-size:12px;color:#6B6A66;line-height:1.5;margin:4px 3px 14px">Uniform is a deposit: ${mgrPond(MGR_BORG.polo)} per polo and ${mgrPond(MGR_BORG.schort)} per apron. Set it to 0 when it comes back. Bram sees who handed out what, and when.</div>`;
+    <div style="font-size:12px;color:#6B6A66;line-height:1.5;margin:4px 3px 14px">Uniform is a deposit: ${mgrPond(MGR_BORG.polo)} per polo and ${mgrPond(MGR_BORG.schort)} per apron. When it comes back, tick it off under Uniform return. Bram sees who handed out what, and when.</div>`;
   document.getElementById('mcrMain').innerHTML=uit;
   mgrTeamLijst();
   if(MGR_TEAM_OPEN){ const el=document.getElementById('mgrTm'+MGR_TEAM_OPEN); if(el)el.scrollIntoView({block:'center'}); }
+}
+// ── Uniform return: kleding innemen (einde van de markt, of als iemand stopt) ──────────
+// De manager zet per kledingstuk Fine of Damaged (met toelichting). De aantallen bij de
+// persoon blijven staan; de borg gaat terug als losse betaling door Bram.
+let MGR_INN=false, MGR_INN_LIJST=[], MGR_INN_OPM=null;
+function mgrInnKlaar(m){ return (!m.polo||!!m.polo_staat)&&(!m.schort||!!m.schort_staat); }
+function mgrInnTeller(){ return {klaar:MGR_INN_LIJST.filter(mgrInnKlaar).length, alle:MGR_INN_LIJST.length}; }
+function mgrInnLaatste(m){
+  if(!m.laatste)return '<span style="color:#8A8984">no shifts planned</span>';
+  const v=mgrVandaag(), d=String(m.laatste).slice(0,10);
+  if(d===v)return '<span style="color:#B45309;font-weight:600">last shift today</span>';
+  return `<span style="color:#8A8984">last shift ${veiligTekst(mgrDagNaam(d))}</span>`;
+}
+function mgrInnStuk(m,k){
+  const n=Number(m[k])||0; if(!n)return '';
+  const id=veiligJs(m.id), st=m[k+'_staat'], vast=m.dicht||m.betaald;
+  const naam=(k==='polo'?'Long sleeve polo':'Apron')+(n>1?' &times;'+n:'')+(k==='polo'&&m.maat?` <span style="font-size:12px;color:#6B6A66">${veiligTekst(m.maat)}</span>`:'');
+  const open=MGR_INN_OPM&&MGR_INN_OPM.id===m.id&&MGR_INN_OPM.soort===k;
+  let rechts, onder='';
+  if(st){
+    rechts=`<span class="mcr-chip" style="${st==='goed'?'background:#F2FBF6;color:#0F7A52':'background:#FEF6E7;color:#B45309'}">${st==='goed'?'Fine':'Damaged'}</span>`
+      +(vast?'':` <button class="mcr-linkje" onclick="mgrInnZet('${id}','${k}',null)">undo</button>`);
+    onder=`<div style="font-size:11.5px;color:#8A8984;margin-top:2px">${m[k+'_door']?'by '+veiligTekst(m[k+'_door'])+', ':''}${veiligTekst(mgrWanneer(m[k+'_op']))}</div>`
+      +(st==='beschadigd'&&m[k+'_opmerking']?`<div style="font-size:12.5px;color:#5B3A07;background:#FEF6E7;border-radius:9px;padding:7px 10px;margin-top:5px">${veiligTekst(m[k+'_opmerking'])}</div>`:'');
+  }else if(open){
+    rechts='';
+    onder=`<div style="margin-top:7px"><input class="mcr-veld" id="mgrInnOpm" maxlength="300" placeholder="What is wrong with it?" style="padding:9px 11px;font-size:14px">
+      <div style="display:flex;gap:8px;margin-top:7px">${mgrKn('Save as damaged',`mgrInnOpmOpslaan()`,true)}${mgrKn('Cancel',`MGR_INN_OPM=null;mgrInnToon()`,false)}</div>
+      <div id="mgrInnFout" style="font-size:12px;color:#B4472B;margin-top:4px"></div></div>`;
+  }else if(vast){
+    rechts='<span style="font-size:12px;color:#8A8984">not handed in</span>';
+  }else{
+    rechts=mgrKn('Fine',`mgrInnZet('${id}','${k}','goed')`,false,'min-width:64px;min-height:40px')
+      +' '+mgrKn('Damaged',`mgrInnZet('${id}','${k}','beschadigd')`,false,'min-height:40px');
+  }
+  return `<div style="padding:6px 0"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+      <span style="font-size:14px;min-width:0">${naam}</span><span style="flex-shrink:0;display:flex;align-items:center;gap:8px">${rechts}</span></div>${onder}</div>`;
+}
+function mgrInnToon(){
+  const el=document.getElementById('mcrMain'); if(!el)return;
+  const l=MGR_INN_LIJST.slice(), t=mgrInnTeller();
+  const nog=l.filter(m=>!mgrInnKlaar(m)).sort((a,b)=>String(a.laatste||'9999').localeCompare(String(b.laatste||'9999'))||String(a.naam).localeCompare(String(b.naam)));
+  const klaar=l.filter(mgrInnKlaar);
+  const sluit=l[0]&&l[0].sluit, dicht=l.some(m=>m.dicht);
+  const rij=m=>`<div style="padding:11px 0;border-bottom:1px solid #EFEDE7">
+      <div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline">
+        <span style="font-size:14px;font-weight:600">${veiligTekst(m.naam)}</span>
+        <span style="font-size:12px;white-space:nowrap">${mgrInnLaatste(m)}</span></div>
+      ${mgrInnStuk(m,'polo')}${mgrInnStuk(m,'schort')}
+      ${m.betaald?'<div style="font-size:11.5px;color:#0F7A52;margin-top:2px">Deposit paid back by Bram</div>':''}</div>`;
+  el.innerHTML=`<button class="mcr-knop licht" style="margin-bottom:12px" onclick="MGR_INN=false;MGR_INN_OPM=null;mcrGa('team')">&lsaquo; Back to Team</button>
+    <div class="mcr-kaart">
+      <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px">
+        <span style="font-size:16px;font-weight:700">Uniform return</span>
+        <span style="font-size:13px;color:#6B6A66">${t.klaar} of ${t.alle} handed in</span></div>
+      <div style="height:6px;border-radius:3px;background:#EFEDE7;margin:10px 0 8px;overflow:hidden"><div style="height:6px;background:#0F7A52;width:${t.alle?Math.round(t.klaar/t.alle*100):0}%"></div></div>
+      <div style="font-size:12.5px;color:${dicht?'#B4472B':'#6B6A66'};line-height:1.5">${dicht
+        ?`Closed on ${veiligTekst(mgrDagNaam(String(sluit).slice(0,10)))}, the last market day. Ask Bram to change anything.`
+        :`Tick off each item when it comes back${sluit?`, until ${veiligTekst(mgrDagNaam(String(sluit).slice(0,10)))}, the last market day`:''}. Fine: the deposit goes back. Damaged: say what is wrong and Bram decides.`}</div>
+    </div>
+    ${nog.length?`<div class="mcr-kop" style="margin:4px 3px 6px">Still to hand in (${nog.length})</div><div class="mcr-kaart" style="padding:2px 15px">${nog.map(rij).join('')}</div>`:''}
+    ${klaar.length?`<div class="mcr-kop" style="margin:4px 3px 6px">Handed in (${klaar.length})</div><div class="mcr-kaart" style="padding:2px 15px">${klaar.map(rij).join('')}</div>`:''}
+    ${!l.length?mcrLeeg('Nobody has uniform out.'):''}`;
+  const o=document.getElementById('mgrInnOpm'); if(o)o.focus();
+}
+async function mgrInnZet(id,soort,staat,opm){
+  if(staat==='beschadigd'&&opm==null){ MGR_INN_OPM={id,soort}; mgrInnToon(); return; }
+  try{
+    const{error}=await sb.rpc('mgr_inname_zetten',{p_id:id,p_soort:soort,p_staat:staat,p_opmerking:opm||null});
+    if(error)throw error;
+    MGR_INN_OPM=null;
+    toast(staat==='goed'?'Handed in':staat==='beschadigd'?'Saved as damaged':'Undone');
+    const{data}=await sb.rpc('mgr_inname_lijst'); if(data)MGR_INN_LIJST=data;
+    mgrInnToon();
+  }catch(e){
+    const f=document.getElementById('mgrInnFout');
+    if(f)f.textContent=mcrFout(e); else alert(mcrFout(e));
+  }
+}
+function mgrInnOpmOpslaan(){
+  const o=document.getElementById('mgrInnOpm'), f=document.getElementById('mgrInnFout'), t=o?o.value.trim():'';
+  if(!MGR_INN_OPM)return;
+  if(t.length<3){ if(f)f.textContent='Say what is wrong with it, so Bram can decide about the deposit.'; if(o)o.focus(); return; }
+  mgrInnZet(MGR_INN_OPM.id,MGR_INN_OPM.soort,'beschadigd',t);
 }
 function mgrKledingTekst(m){
   const a=[]; if(m.polo)a.push(`Polo &times;${m.polo}${m.maat?' ('+veiligTekst(m.maat)+')':''}`); if(m.schort)a.push(`Apron &times;${m.schort}`);
