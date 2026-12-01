@@ -4428,7 +4428,10 @@ const CREW_NL={
 'Add your IBAN.':'Vul je IBAN in.','Add your SIRET number.':'Vul je SIRET-nummer in.','In France you need one to send an invoice. Without it you cannot be paid.':'In Frankrijk heb je er een nodig om een factuur te sturen. Zonder kun je niet betaald worden.','SIRET number':'SIRET-nummer','Required. The 14 digits of your micro-entreprise. It is printed on your invoice.':'Verplicht. De 14 cijfers van je micro-entreprise. Het komt op je factuur te staan.','Add your SIRET number (14 digits) first, under Me. In France you need one to send an invoice.':'Vul eerst je SIRET-nummer (14 cijfers) in, onder Ik. In Frankrijk heb je er een nodig om een factuur te sturen.','Without it your invoice cannot be paid, and it moves to the next payment round.':'Zonder IBAN kan je factuur niet betaald worden en schuift hij door naar de volgende betaalronde.',
 'You':'Jij','Mobile':'Mobiel','Address':'Adres','Postcode':'Postcode','Town':'Plaats','Polo size':'Polomaat','Your long sleeve work polo: S, M, L, XL …':'Je werkpolo met lange mouw: S, M, L, XL …',
 'Required. Both the IBAN and the account number are needed before you can be paid.':'Verplicht. Zowel het IBAN als het rekeningnummer zijn nodig voordat je betaald kunt worden.',
-'Required.':'Verplicht.','Account number':'Rekeningnummer','Sort code —':'Sort code —','optional':'optioneel','UTR number —':'UTR-nummer —',
+'Required.':'Verplicht.','Required. 6 digits.':'Verplicht. 6 cijfers.',
+'Add your IBAN, account number and sort code.':'Vul je IBAN, rekeningnummer en sort code in.','Without them your invoice cannot be paid, and it moves to the next payment round.':'Zonder kan je factuur niet betaald worden en schuift hij door naar de volgende betaalronde.',
+'Add your sort code (6 digits) first, under Me. Without it an invoice cannot be paid.':'Vul eerst je sort code (6 cijfers) in, onder Ik. Zonder kan een factuur niet betaald worden.',
+'Add your sort code: 6 digits, for example 60-16-13. Without it you cannot be paid.':'Vul je sort code in: 6 cijfers, bijvoorbeeld 60-16-13. Zonder kun je niet betaald worden.','Account number':'Rekeningnummer','Sort code —':'Sort code —','optional':'optioneel','UTR number —':'UTR-nummer —',
 'Your own tax affairs. Add it if you want it on your invoice.':'Je eigen belastingzaken. Vul het in als je het op je factuur wilt.',
 'Getting paid':'Betaald worden','In case of emergency':'In geval van nood','House rules':'Huisregels','Not agreed yet.':'Nog niet akkoord.','Read them again':'Nog eens lezen',
 'Your data':'Je gegevens',"The app records when you work, your hours and where you clocked in — by the tag at the stall, never by your phone's location. What we keep, for how long, and your rights:":'De app legt vast wanneer je werkt, je uren en waar je inklokte — via de tag bij de kraam, nooit via de locatie van je telefoon. Wat we bewaren, hoe lang, en je rechten:',
@@ -13633,10 +13636,11 @@ async function mcrProfiel(){
 
   const uk = marktUK();
   const fr = marktFR();
-  const bank = (g.iban||'').trim() && (!uk || (g.bank_account||'').trim());
+  // Britse markten: IBAN, rekeningnummer en sort code (6 cijfers) zijn alle drie verplicht.
+  const bank = (g.iban||'').trim() && (!uk || ((g.bank_account||'').trim() && String(g.sort_code||'').replace(/\D/g,'').length===6));
   document.getElementById('mcrMain').innerHTML=`
     ${!bank?`<div class="mcr-kaart" style="background:#FEF6E7;border-color:#F3D9A4">
-      <div style="font-size:12.5px;color:#8A5307;line-height:1.6">${uk?'<b>Add your IBAN and account number.</b> Without both your invoice cannot be paid, and it moves to the next payment round.':'<b>Add your IBAN.</b> Without it your invoice cannot be paid, and it moves to the next payment round.'}</div>
+      <div style="font-size:12.5px;color:#8A5307;line-height:1.6">${uk?'<b>Add your IBAN, account number and sort code.</b> Without them your invoice cannot be paid, and it moves to the next payment round.':'<b>Add your IBAN.</b> Without it your invoice cannot be paid, and it moves to the next payment round.'}</div>
     </div>`:''}
     ${fr&&!siretGeldig(g.utr)?`<div class="mcr-kaart" style="background:#FEF6E7;border-color:#F3D9A4">
       <div style="font-size:12.5px;color:#8A5307;line-height:1.6"><b>Add your SIRET number.</b> In France you need one to send an invoice. Without it you cannot be paid.</div>
@@ -13665,7 +13669,7 @@ async function mcrProfiel(){
       ${veld('mcrPIban','IBAN',g.iban,'text',fr?'FR76 3000 6000 0112 3456 7890 189':'GB29 NWBK 6016 1331 9268 19','Required.')}
       ${fr?veld('mcrPUtr','SIRET number',siretMooi(g.utr),'text','123 456 789 00012','Required. The 14 digits of your micro-entreprise. It is printed on your invoice.'):''}
       ${uk?veld('mcrPBank','Account number',g.bank_account,'text','31926819','Required. Both the IBAN and the account number are needed before you can be paid.'):''}
-      ${uk?veld('mcrPSort','Sort code &mdash; <span style="font-weight:500;color:#8A8984">optional</span>',g.sort_code,'text','60-16-13'):''}
+      ${uk?veld('mcrPSort','Sort code',String(g.sort_code||'').replace(/(\d{2})(?=\d)/g,'$1-'),'text','60-16-13','Required. 6 digits.'):''}
       ${uk?veld('mcrPUtr','UTR number &mdash; <span style="font-weight:500;color:#8A8984">optional</span>',g.utr,'text','1234567890','Your own tax affairs. Add it if you want it on your invoice.'):''}
     </div>
 
@@ -13706,6 +13710,8 @@ async function mcrProfielOpslaan(){
   const v=id=>{const e=document.getElementById(id);return e?e.value:null;};
   const kn=document.getElementById('mcrProfKnop'); if(kn&&kn.disabled)return;
   if(marktFR()){ const s=String(v('mcrPUtr')||'').replace(/\D/g,''); if(s&&s.length!==14){ alert('A SIRET number has 14 digits. You entered '+s.length+'.'); return; } }
+  if(marktUK()&&document.getElementById('mcrPSort')){ const s=String(v('mcrPSort')||'').replace(/\D/g,'');
+    if(s.length!==6){ alert(s?'A sort code has 6 digits. You entered '+s.length+'.':'Add your sort code: 6 digits, for example 60-16-13. Without it you cannot be paid.'); const e=document.getElementById('mcrPSort'); if(e)e.focus(); return; } }
   if(kn){ kn.disabled=true; kn.style.opacity='.6'; kn.textContent='Saving\u2026'; }
   try{
     const{error}=await sb.rpc('mcr_profiel_opslaan',{
