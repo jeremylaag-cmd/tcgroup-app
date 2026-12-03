@@ -4409,7 +4409,15 @@ const CREW_NL={
 "Why didn't they clock in? (Bram sees this)":'Waarom niet ingeklokt? (Bram ziet dit)','Save hours':'Uren opslaan','Fill in when they started and finished.':'Vul in wanneer diegene begon en stopte.',
 'Say why they did not clock in.':'Zeg waarom diegene niet inklokte.','Hours added. Bram still approves them.':'Uren toegevoegd. Bram keurt ze nog goed.',
 'Say why you change the rating.':'Zeg waarom je het oordeel wijzigt.','Rating saved':'Oordeel opgeslagen','Check everyone first:':'Controleer eerst iedereen:',
-'Choose a rating for':'Kies een oordeel voor','Answer all three.':'Beantwoord alle drie.','Answer both: cleaning list and gas.':'Beantwoord beide: schoonmaaklijst en gas.','Stock for tomorrow':'Voorraad voor morgen','Tap + for what you need. Leave the rest at 0.':'Tik op + voor wat je nodig hebt. Laat de rest op 0.','Anything else you need':'Wat je verder nog nodig hebt','Tell us which stock you need.':'Laat weten welke voorraad je nodig hebt.',
+'Choose a rating for':'Kies een oordeel voor','Answer all three.':'Beantwoord alle drie.','Answer both: cleaning list and gas.':'Beantwoord beide: schoonmaaklijst en gas.','Stock for tomorrow':'Voorraad voor morgen','Needed tomorrow':'Morgen nodig','Can wait':'Kan wachten','We run out without it':'Zonder dit zijn we op','Not needed tomorrow':'Morgen niet per se nodig',
+'Goes straight to Bram when you send it. First choose how urgent it is.':'Gaat direct naar Bram zodra je verstuurt. Kies eerst hoe dringend het is.','Send to Bram':'Naar Bram sturen','Send the change to Bram':'Wijziging naar Bram sturen',
+'cancel, keep what I sent':'annuleren, laat staan wat ik stuurde','Sent to Bram':'Verstuurd naar Bram','Stock sent to Bram.':'Voorraad naar Bram gestuurd.','Sent to Bram: nothing needed.':'Naar Bram gestuurd: niets nodig.',
+'Tap + for what you need, or choose Nothing needed.':'Tik op + voor wat je nodig hebt, of kies Niets nodig.','Choose at the top: needed tomorrow or can wait.':'Kies bovenaan: morgen nodig of kan wachten.',
+'Send your stock to Bram first.':'Stuur eerst je voorraad naar Bram.','Send your stock to Bram first. Then you can close the day.':'Stuur eerst je voorraad naar Bram. Daarna kun je de dag afsluiten.',
+'Check the hours already':'Alvast de uren nakijken','Waiting for Bram':'Wacht op Bram','✓ Delivered':'✓ Geleverd','Partly delivered':'Deels geleverd','Not delivered':'Niet geleverd','Note from Bram:':'Notitie van Bram:',
+"Still need the rest? Ask for it again in tonight's stock.":'Nog de rest nodig? Vraag het vanavond opnieuw aan.',"Still need it? Ask for it again in tonight's stock.":'Nog nodig? Vraag het vanavond opnieuw aan.',
+'It is the first thing you do when you close the day. Bram gets it straight away, so do not wait until closing time.':'Het is het eerste wat je doet bij het afsluiten. Bram krijgt het direct, dus wacht niet tot sluitingstijd.',
+'Stock can be sent from 17:00.':'Voorraad kan vanaf 17:00 verstuurd worden.','sent to Bram':'verstuurd naar Bram','Tap + for what you need. Leave the rest at 0.':'Tik op + voor wat je nodig hebt. Laat de rest op 0.','Anything else you need':'Wat je verder nog nodig hebt','Tell us which stock you need.':'Laat weten welke voorraad je nodig hebt.',
 'Use whole numbers for gas, strawberries and bananas.':'Gebruik hele getallen voor gas, aardbeien en bananen.','Add the card payment total of each card machine.':'Vul het pintotaal van elk pinapparaat in.',
 'Fill in the card total for:':'Vul het pintotaal in voor:','. Use 0 if a machine was not used.':'. Vul 0 in als een apparaat niet gebruikt is.','Closing…':'Afsluiten…',
 'Day closed. Bram has been notified.':'Dag afgesloten. Bram heeft bericht gekregen.',
@@ -5390,10 +5398,12 @@ async function mbHuisregels(){
   document.getElementById('mbInhoud').innerHTML=uit;
 }
 
-// ── Voorraad nodig (uit de dagafsluiting) ─────────────────────────
-// Blijft bovenaan Overzicht staan, ongeacht de datum, tot iemand op Geregeld
-// tikt. Zo zie je 's ochtends wat er gisteravond gevraagd is.
-let MB_VR={open:[],klaar:[]};
+// ── Voorraad (aanvragen van de kraammanagers) ─────────────────────
+// De kraammanager stuurt de voorraad vanaf 17:00 direct door, met "morgen nodig"
+// of "kan wachten". Bram handelt af: alles, deels of niets geleverd. Deels of
+// niets is ook afgehandeld; de manager vraagt het de volgende dag opnieuw aan.
+// Alles wordt bewaard (mcr_voorraad_aanvraag) en is als Excel te exporteren.
+let MB_VR={open:[],klaar:[],vandaag:[]}, MB_VR_DEELS=null, MB_VR_GEL={}, MB_VR_REDEN='';
 function mbVrRegel(x){
   const d=[...(x.voorraad||[])];
   if(x.gas_flessen)d.push(x.gas_flessen+' gasfles'+(x.gas_flessen>1?'sen':''));
@@ -5403,64 +5413,158 @@ function mbVrRegel(x){
 }
 async function mbVoorraadLaden(){
   const el=document.getElementById('mbVoorraad'); if(!el)return;
-  const{data,error}=await sb.rpc('mcr_voorraad_lijst');
+  const{data,error}=await sb.rpc('mcr_vr_lijst');
   if(error){ console.error('Voorraad ophalen mislukt:',error); return; }
-  MB_VR=data||{open:[],klaar:[]};
+  MB_VR=data||{open:[],klaar:[],vandaag:[]};
+  if(MB_VR_DEELS&&!(MB_VR.open||[]).some(x=>x.id===MB_VR_DEELS))MB_VR_DEELS=null;
   mbVoorraadTeken();
+}
+function mbVrSpoed(x){ return x.spoed===true?mbChip('Morgen nodig','#9A2B1C','#FBE9E5'):x.spoed===false?mbChip('Kan wachten','#5F5E5A','#F2F1EC'):''; }
+function mbVrProducten(x,metGeleverd){
+  return (x.regels||[]).map(r=>metGeleverd?`${r.naam} ${r.geleverd==null?0:r.geleverd}/${r.gevraagd==null?'?':r.gevraagd}`:(r.gevraagd?r.gevraagd+'× ':'')+r.naam);
 }
 function mbVoorraadTeken(){
   const el=document.getElementById('mbVoorraad'); if(!el)return;
-  const open=MB_VR.open||[], klaar=MB_VR.klaar||[];
-  if(!open.length&&!klaar.length){ el.innerHTML=''; return; }
-  const vandaag=mbVandaagStr();
-  const dagen=d=>Math.round((new Date(vandaag+'T12:00:00')-new Date(d+'T12:00:00'))/864e5);
-  let uit=`<div class="mb-kaart" style="border-color:${open.length?'#E8C9A0':'var(--border)'}">
+  const open=MB_VR.open||[], klaar=MB_VR.klaar||[], vandaag=MB_VR.vandaag||[];
+  if(!open.length&&!klaar.length&&!vandaag.length){ el.innerHTML=''; return; }
+  const nu=mbVandaagStr();
+  const dagen=d=>Math.round((new Date(nu+'T12:00:00')-new Date(d+'T12:00:00'))/864e5);
+  const spoed=open.filter(x=>x.spoed===true).length;
+  let uit=`<div class="mb-kaart" style="border-color:${spoed?'#E5B4A8':open.length?'#E8C9A0':'var(--border)'}">
     <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
-      <div class="mb-kop" style="margin:0">Voorraad nodig</div>
-      ${open.length?mbChip(open.length+' open','#8A5307','#FEF3DF'):mbChip('alles geregeld','#0F7A52','#F2FBF6')}
-      <span style="margin-left:auto;font-size:12px;color:var(--muted)">Uit de dagafsluiting &middot; blijft staan tot je op Geregeld tikt</span></div>`;
+      <div class="mb-kop" style="margin:0">Voorraad</div>
+      ${open.length?mbChip(open.length+' open','#8A5307','#FEF3DF'):mbChip('alles afgehandeld','#0F7A52','#F2FBF6')}
+      ${spoed?mbChip(spoed+' morgen nodig','#9A2B1C','#FBE9E5'):''}
+      <button class="mb-mini" style="margin-left:auto" id="mbVrExportKn" onclick="mbVrExport()">Exporteren (Excel)</button></div>`;
+  if(vandaag.length){
+    uit+=`<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:10px"><span style="font-size:12px;color:var(--muted)">Vandaag:</span>${vandaag.map(v=>{
+      const t=v.status==='verstuurd'?'verstuurd '+mbKlokT(v.op):v.status==='niets'?'niets nodig '+mbKlokT(v.op):'nog niet verstuurd';
+      const kl=v.status==='nog_niet'?['#8A5307','#FEF3DF']:['#0F7A52','#F2FBF6'];
+      return `<span style="display:inline-flex;align-items:center;gap:6px;font-size:12.5px;border-radius:99px;padding:4px 10px;background:${kl[1]};color:${kl[0]}">${mbStip(v.kleur)}<b>${veiligTekst(v.kraam)}</b> ${veiligTekst(t)}</span>`;
+    }).join('')}</div>`;
+  }
   open.forEach(x=>{
-    const oud=dagen(x.datum);
-    uit+=`<div style="display:flex;gap:12px;align-items:flex-start;flex-wrap:wrap;padding:12px 0;border-top:1px solid var(--border);margin-top:8px">
+    const oud=dagen(x.datum), id=veiligJs(x.id);
+    uit+=`<div style="padding:12px 0;border-top:1px solid var(--border);margin-top:10px">
+      <div style="display:flex;gap:12px;align-items:flex-start;flex-wrap:wrap">
       <div style="flex:1 1 380px;min-width:0">
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">${mbStip(x.kleur)}<b style="font-size:14.5px">${veiligTekst(x.kraam)}</b>
-          ${oud>=2?mbChip(oud+' dagen open','#9A2B1C','#FBE9E5'):''}</div>
-        <div style="font-size:12px;color:var(--muted);margin-top:2px">${veiligTekst(mbLang(x.datum))}${x.afgesloten_op?' '+veiligTekst(mbKlokT(x.afgesloten_op)):''} &middot; afgesloten door ${veiligTekst(x.door||'?')}</div>
-        <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:7px">${mbVrRegel(x).map(t=>`<span style="font-size:13px;font-weight:600;background:#F2F1EC;border-radius:99px;padding:4px 10px">${veiligTekst(t)}</span>`).join('')}</div>
-        ${x.tekst?`<div style="font-size:13px;margin-top:6px">&ldquo;${veiligTekst(x.tekst)}&rdquo;</div>`:''}
+          ${mbVrSpoed(x)}${oud>=2?mbChip(oud+' dagen open','#9A2B1C','#FBE9E5'):''}</div>
+        <div style="font-size:12px;color:var(--muted);margin-top:2px">${veiligTekst(mbLang(x.datum))} ${veiligTekst(mbKlokT(x.gewijzigd_op||x.verstuurd_op))} &middot; ${x.gewijzigd_op?'gewijzigd':'verstuurd'} door ${veiligTekst(x.door||'?')}</div>
+        <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:7px">${mbVrProducten(x).map(t=>`<span class="notr" style="font-size:13px;font-weight:600;background:#F2F1EC;border-radius:99px;padding:4px 10px">${veiligTekst(t)}</span>`).join('')}</div>
+        ${x.tekst?`<div class="notr" style="font-size:13px;margin-top:6px">&ldquo;${veiligTekst(x.tekst)}&rdquo;</div>`:''}
         ${x.notitie?`<div style="font-size:12.5px;margin-top:6px;color:var(--muted);background:var(--bg);border-radius:8px;padding:6px 9px">Notitie: &ldquo;${veiligTekst(x.notitie)}&rdquo;</div>`:''}
       </div>
-      <div style="display:flex;gap:8px;align-items:center">
-        <button class="mb-mini" style="min-height:40px" onclick="mbVrNotitie('${veiligJs(x.id)}')">Notitie</button>
-        <button class="mb-mini zwart" style="min-height:40px;background:#0F7A52;border-color:#0F7A52" onclick="mbVrGeregeld('${veiligJs(x.id)}',true)">Geregeld</button>
-      </div></div>`;
+      ${MB_VR_DEELS===x.id?'':`<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+        <button class="mb-mini" style="min-height:40px" onclick="mbVrNotitie('${id}')">Notitie</button>
+        <button class="mb-mini zwart" style="min-height:40px;background:#0F7A52;border-color:#0F7A52" onclick="mbVrUitkomst('${id}','alles')">Alles geleverd</button>
+        <button class="mb-mini" style="min-height:40px" onclick="mbVrDeelsOpen('${id}')">Deels</button>
+        <button class="mb-mini rood" style="min-height:40px" onclick="mbVrUitkomst('${id}','niets')">Niets</button>
+      </div>`}</div>`;
+    if(MB_VR_DEELS===x.id){
+      const kn=(rid,d,t)=>`<button type="button" onclick="mbVrTik('${veiligJs(rid)}',${d})" aria-label="${t}" style="width:38px;height:38px;border-radius:9px;border:1px solid var(--border);background:var(--card,#fff);font-size:19px;line-height:1;cursor:pointer;font-family:var(--font);color:var(--text)">${d>0?'+':'&minus;'}</button>`;
+      uit+=`<div style="background:var(--bg);border-radius:12px;padding:12px 14px;margin-top:10px;max-width:520px">
+        <div style="font-size:13px;font-weight:600;margin-bottom:4px">Wat heb je geleverd?</div>
+        ${(x.regels||[]).map(r=>`<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:6px 0;border-top:1px solid var(--border)">
+          <span class="notr" style="font-size:13.5px">${veiligTekst(r.naam)} <span style="color:var(--muted);font-size:12px">gevraagd ${r.gevraagd==null?'?':r.gevraagd}</span></span>
+          <span style="display:flex;align-items:center;gap:6px">${kn(r.id,-1,'minder')}<b id="mbVrG_${veiligTekst(r.id)}" style="width:28px;text-align:center;font-size:15px;font-variant-numeric:tabular-nums">${mbVrGel(r)}</b>${kn(r.id,1,'meer')}</span></div>`).join('')}
+        ${x.tekst?`<div class="notr" style="font-size:12.5px;color:var(--muted);padding:7px 0;border-top:1px solid var(--border)">Ook gevraagd: &ldquo;${veiligTekst(x.tekst)}&rdquo; &middot; zet in de reden of dat mee is.</div>`:''}
+        <input class="mb-veld" id="mbVrReden" maxlength="300" placeholder="Reden of toelichting (ziet de kraammanager)" value="${veiligTekst(MB_VR_REDEN)}" oninput="MB_VR_REDEN=this.value"
+          style="width:100%;box-sizing:border-box;margin-top:8px;padding:9px 11px;font-size:13.5px;border:1px solid var(--border);border-radius:9px;font-family:var(--font)">
+        <div style="display:flex;gap:8px;margin-top:10px">
+          <button class="mb-mini zwart" style="min-height:40px" onclick="mbVrDeelsOpslaan()">Opslaan als deels geleverd</button>
+          <button class="mb-mini" style="min-height:40px" onclick="MB_VR_DEELS=null;mbVoorraadTeken()">Annuleren</button></div></div>`;
+    }
+    uit+='</div>';
   });
   if(klaar.length){
-    uit+=`<details style="border-top:1px solid var(--border);padding-top:10px;margin-top:8px"><summary style="font-size:13px;font-weight:600;color:var(--muted);cursor:pointer">Afgehandeld &middot; laatste 7 dagen (${klaar.length})</summary>`;
+    const lab={alles:['Alles geleverd','#0F7A52'],deels:['Deels geleverd','#8A5307'],niets:['Niet geleverd','#9A2B1C']};
+    uit+=`<details style="border-top:1px solid var(--border);padding-top:10px;margin-top:10px"><summary style="font-size:13px;font-weight:600;color:var(--muted);cursor:pointer">Afgehandeld &middot; laatste 7 dagen (${klaar.length})</summary>`;
     klaar.forEach(x=>{
+      const l=lab[x.uitkomst]||lab.alles;
       uit+=`<div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:12.5px;padding:7px 0;border-bottom:1px solid var(--border)">
-        <span><b>${veiligTekst(x.kraam)}</b> &middot; ${veiligTekst(mbVrRegel(x).concat(x.tekst?[x.tekst]:[]).join(', '))}</span>
-        <span style="color:#0F7A52;font-weight:600">&#10003; Geregeld door ${veiligTekst(x.geregeld_door||'?')} &middot; ${veiligTekst(mbKlokDatum(x.geregeld_op))}
-          <button class="mb-linktekst" onclick="mbVrGeregeld('${veiligJs(x.id)}',false)">terugzetten</button></span></div>`;
+        <span class="notr"><b>${veiligTekst(x.kraam)}</b> &middot; ${veiligTekst(mbLang(x.datum))} &middot; ${veiligTekst(mbVrProducten(x,x.uitkomst==='deels').concat(x.tekst?[x.tekst]:[]).join(', '))}${x.reden?' &middot; &ldquo;'+veiligTekst(x.reden)+'&rdquo;':''}</span>
+        <span style="color:${l[1]};font-weight:600">${l[0]} &middot; ${veiligTekst(x.uitkomst_door||'?')} &middot; ${veiligTekst(mbKlokDatum(x.uitkomst_op))}
+          <button class="mb-linktekst" onclick="mbVrUitkomst('${veiligJs(x.id)}',null)">terugzetten</button></span></div>`;
     });
     uit+='</details>';
   }
   el.innerHTML=uit+'</div>';
 }
-async function mbVrGeregeld(id,aan){
-  const{error}=await sb.rpc('mcr_voorraad_zetten',{p_id:id,p_geregeld:aan,p_notitie:null});
+function mbVrGel(r){ const v=MB_VR_GEL[r.id]; return v==null?(r.gevraagd==null?0:r.gevraagd):v; }
+function mbVrDeelsOpen(id){
+  const x=(MB_VR.open||[]).find(r=>r.id===id); if(!x)return;
+  MB_VR_DEELS=id; MB_VR_GEL={}; MB_VR_REDEN='';
+  (x.regels||[]).forEach(r=>{ MB_VR_GEL[r.id]=r.gevraagd==null?0:r.gevraagd; });
+  mbVoorraadTeken();
+}
+function mbVrTik(rid,d){
+  const n=Math.max(0,Math.min(99,(MB_VR_GEL[rid]||0)+d)); MB_VR_GEL[rid]=n;
+  const el=document.getElementById('mbVrG_'+rid); if(el)el.textContent=n;
+}
+async function mbVrDeelsOpslaan(){
+  const x=(MB_VR.open||[]).find(r=>r.id===MB_VR_DEELS); if(!x)return;
+  const regels=x.regels||[];
+  const alles=regels.length&&regels.every(r=>r.gevraagd!=null&&mbVrGel(r)>=r.gevraagd)&&!x.tekst;
+  const niets=regels.every(r=>mbVrGel(r)===0);
+  if(alles){ toast('Alles staat op geleverd: gebruik dan "Alles geleverd".','fout'); return; }
+  if(niets&&regels.length){ toast('Alles staat op 0: gebruik dan "Niets".','fout'); return; }
+  const gel={}; regels.forEach(r=>{ gel[r.id]=mbVrGel(r); });
+  const{error}=await sb.rpc('mcr_vr_uitkomst',{p_id:x.id,p_uitkomst:'deels',p_geleverd:gel,p_reden:MB_VR_REDEN.trim()||null});
   if(error){ toast(mbFout(error),'fout'); return; }
-  toast(aan?'Geregeld':'Staat weer open');
+  MB_VR_DEELS=null; toast('Opgeslagen: deels geleverd');
+  mbVoorraadLaden();
+}
+// alles / niets / null (= terugzetten naar open)
+async function mbVrUitkomst(id,uitkomst){
+  let reden=null;
+  if(uitkomst==='niets'){
+    reden=prompt('Niets geleverd. Reden voor de kraammanager (mag leeg). Dit is hiermee afgehandeld: de kraammanager vraagt het morgen opnieuw aan als het nog nodig is.','');
+    if(reden===null)return;
+  }
+  const{error}=await sb.rpc('mcr_vr_uitkomst',{p_id:id,p_uitkomst:uitkomst,p_geleverd:null,p_reden:(reden||'').trim()||null});
+  if(error){ toast(mbFout(error),'fout'); return; }
+  toast(uitkomst==='alles'?'Alles geleverd':uitkomst==='niets'?'Opgeslagen: niets geleverd':'Staat weer open');
   mbVoorraadLaden();
 }
 async function mbVrNotitie(id){
   const x=(MB_VR.open||[]).find(r=>r.id===id);
   const t=prompt('Notitie voor de kraammanager (bv. "komt om 11:00"). De kraammanager ziet dit in zijn app.',(x&&x.notitie)||'');
   if(t===null)return;
-  const{error}=await sb.rpc('mcr_voorraad_zetten',{p_id:id,p_geregeld:null,p_notitie:t});
+  const{error}=await sb.rpc('mcr_vr_notitie',{p_id:id,p_notitie:t});
   if(error){ toast(mbFout(error),'fout'); return; }
   toast('Notitie opgeslagen');
   mbVoorraadLaden();
+}
+// Alles wat deze markt gevraagd en geleverd is, als Excel (één regel per product).
+async function mbVrExport(){
+  const kn=document.getElementById('mbVrExportKn');
+  if(kn){kn.disabled=true;kn.textContent='Bezig…';}
+  const klaar=()=>{ if(kn){kn.disabled=false;kn.textContent='Exporteren (Excel)';} };
+  try{
+    if(!await mbSheetJs())throw new Error('De exportmodule kon niet geladen worden.');
+    const{data,error}=await sb.rpc('mcr_vr_export',{p_van:null,p_tot:null});
+    if(error)throw error;
+    const rijen=(data||[]).map(r=>({
+      Datum:r.datum, Kraam:r.kraam, Kraammanager:r.manager||'', Verstuurd:r.verstuurd_op?mbKlokDatum(r.verstuurd_op):'',
+      'Morgen nodig':r.morgen_nodig===true?'ja':r.morgen_nodig===false?'nee':'', Product:r.product,
+      Gevraagd:r.gevraagd==null?'':r.gevraagd, Geleverd:r.geleverd==null?'':r.geleverd,
+      Uitkomst:{alles:'alles geleverd',deels:'deels geleverd',niets:'niet geleverd'}[r.uitkomst]||(r.product==='(niets nodig)'?'':'open'),
+      'Afgehandeld door':r.afgehandeld_door||'', 'Afgehandeld op':r.afgehandeld_op?mbKlokDatum(r.afgehandeld_op):'',
+      Reden:r.reden||'', Notitie:r.notitie||''}));
+    if(!rijen.length){ toast('Er is nog geen voorraad aangevraagd.'); return klaar(); }
+    const ws=XLSX.utils.json_to_sheet(rijen);
+    ws['!cols']=[10,18,20,16,12,26,9,9,15,18,16,30,30].map(w=>({wch:w}));
+    const wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,ws,'Voorraad');
+    const naam='Voorraad '+marktNaam(dezeMarkt())+' '+mbVandaagStr()+'.xlsx';
+    const P=window.Capacitor&&window.Capacitor.Plugins;
+    if(window.Capacitor&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform()&&P&&P.Filesystem&&P.Share){
+      const res=await P.Filesystem.writeFile({path:naam,data:XLSX.write(wb,{bookType:'xlsx',type:'base64'}),directory:'CACHE'});
+      try{ await P.Share.share({title:naam,files:[res.uri],dialogTitle:'Voorraad delen'}); }
+      catch(e){ if(!/cancel/i.test((e&&e.message||'')+''))throw e; }
+    }else XLSX.writeFile(wb,naam);
+  }catch(e){ toast(mbFout(e),'fout'); }
+  klaar();
 }
 
 // ── Dagafsluiting door de kraammanagers (Overzicht) ───────────────
@@ -13311,6 +13415,7 @@ function mgrVrTik(k,d){
   if(el){ el.textContent=n; el.style.color=n?'#1A1917':'#B4B2A9'; }
   if(rij)rij.style.background=n?'#F2FBF6':'';
   if(som)som.textContent=mgrVrSamen();
+  mgrVrKnopBij();
 }
 const MGR_UITKOMST={ok:'Checked',te_laat:'Late',niet_te_laat:'Not late',niet_gekomen:'No-show',afgemeld:'Cancelled in advance',naar_huis:'Sent home'};
 function mgrVandaag(){ return new Date().toLocaleDateString('en-CA',{timeZone:mktTz()}); }
@@ -13320,7 +13425,7 @@ function mgrKn(label,onclick,zwart,extra){
   return `<button class="mcr-knop${zwart?'':' licht'}" style="width:auto;display:inline-block;padding:8px 12px;font-size:13px;${extra||''}" onclick="${onclick}">${label}</button>`; }
 function mgrClBezig(){
   if(typeof MCR_TAB==='undefined')return false;
-  if(MCR_TAB==='close')return MGR_CL.stap>1||Object.values(MGR_CL.open).some(Boolean)||Object.values(MGR_CL.beoOpen).some(Boolean)
+  if(MCR_TAB==='close')return MGR_CL.stap>1||(MGR_CL.stap===0&&(MGR_CL.vrWijzig||MGR_CL.spoed!=null||mgrVrGekozen().length>0||!!(MGR_CL.tekst||'').trim()))||Object.values(MGR_CL.open).some(Boolean)||Object.values(MGR_CL.beoOpen).some(Boolean)
                             ||Object.values(MGR_CL.toevoeg||{}).some(Boolean);
   if(MCR_TAB==='team')return !!MGR_TEAM_OPEN||MGR_INN;
   // Rota met het blok Today ververst zichzelf al stil (mgrRotaStil, elke 30 s);
@@ -13328,7 +13433,7 @@ function mgrClBezig(){
   if(MCR_TAB==='rota')return !MGR_DAG&&MGR_VANDAAG_TOON;
   return false;
 }
-function mgrClReset(){ Object.assign(MGR_CL,{stap:1,schoon:null,gas:null,voorraad:null,items:{},vr:{},tekst:'',fout:'',open:{},wijzig:{},beo:{},beoOpen:{},toevoeg:{},
+function mgrClReset(){ Object.assign(MGR_CL,{stap:0,spoed:null,vrWijzig:false,schoon:null,gas:null,voorraad:null,items:{},vr:{},tekst:'',fout:'',open:{},wijzig:{},beo:{},beoOpen:{},toevoeg:{},
   gasN:'',aard:'',ban:'',pin:{},pinNieuw:[],rapport:''}); }
 // Wat er naast de vinkjes nodig is: gas, aardbeien, bananen (aantallen).
 function mgrClAantal(v){ const n=parseInt(String(v||'').trim(),10); return Number.isFinite(n)&&n>0?n:0; }
@@ -13354,20 +13459,135 @@ function mgrClPinRegels(){
 }
 function mgrClPinGetal(v){ const t=String(v==null?'':v).trim().replace(/[£€\s]/g,''); if(t==='')return null;
   const n=Number(/^\d+,\d{1,2}$/.test(t)?t.replace(',','.'):t.replace(/,/g,'')); return Number.isFinite(n)?n:NaN; }
-// Status van de eigen voorraadaanvragen (Waiting / Sorted)
+// ── Voorraad: eerste stap van Close the day ─────────────────────────
+// De kraammanager stuurt de voorraad vanaf 17:00 direct naar Bram (mgr_vr_versturen),
+// los van het afsluiten van de dag. Bram zet er een uitkomst op: alles, deels of
+// niets geleverd. Deels of niets = afgehandeld; de volgende dag opnieuw aanvragen.
+let MGR_VRD={vanaf:'17:00',open:false,aanvraag:null};
+function mgrVrAanvraag(){ return (MGR_VRD&&MGR_VRD.aanvraag)||null; }
+function mgrVrRegelTekst(a){
+  if(!a||a.niets_nodig)return '';
+  return (a.regels||[]).map(r=>(r.gevraagd?r.gevraagd+'× ':'')+r.naam).concat(a.tekst?[a.tekst]:[]).join(', ');
+}
+function mgrVrSpoedChip(a){
+  if(!a||a.niets_nodig||a.spoed==null)return '';
+  return a.spoed?'<span class="mcr-chip" style="background:#FBE9E5;color:#9A2B1C">Needed tomorrow</span>'
+                :'<span class="mcr-chip" style="background:#F3F2EE;color:#6B6A66">Can wait</span>';
+}
+// Wat Bram ermee gedaan heeft
+function mgrVrUitkomstHtml(a){
+  const wie=a.uitkomst?` <span style="font-weight:400">by ${veiligTekst(a.uitkomst_door||'?')} &middot; ${veiligTekst(mgrKlok(a.uitkomst_op))}</span>`:'';
+  const reden=a.reden?`<br>&ldquo;${veiligTekst(a.reden)}&rdquo;`:'', noot=a.notitie?`<br>Note from Bram: &ldquo;${veiligTekst(a.notitie)}&rdquo;`:'';
+  const blok=(kl,bg,t)=>`<div style="font-size:12.5px;line-height:1.5;color:${kl};background:${bg};border-radius:8px;padding:7px 10px;margin-top:6px">${t}</div>`;
+  if(a.uitkomst==='alles')return blok('#0B5E3E','#E6F4EE',`<b>&#10003; Delivered</b>${wie}${noot}`);
+  if(a.uitkomst==='deels'){
+    const r=(a.regels||[]).map(x=>`${veiligTekst(x.naam)} <b>${x.geleverd==null?0:x.geleverd}/${x.gevraagd==null?'?':x.gevraagd}</b>`).join(' &middot; ');
+    return blok('#6B4105','#FEF3DF',`<b>Partly delivered</b>${wie}<br>${r}${reden}${noot}<br>Still need the rest? Ask for it again in tonight's stock.`);
+  }
+  if(a.uitkomst==='niets')return blok('#9A2B1C','#FBE9E5',`<b>Not delivered</b>${wie}${reden}${noot}<br>Still need it? Ask for it again in tonight's stock.`);
+  return blok('#6B4105','#FEF3DF',`<b>Waiting for Bram</b>${noot}`);
+}
 function mgrVrStatusHtml(){
-  if(!MGR_VR_STATUS.length)return '';
-  return `<div class="mcr-kaart"><div class="mcr-kop">Stock you asked for</div>${MGR_VR_STATUS.map(x=>`
+  const nu=mgrVrAanvraag(), lijst=MGR_VR_STATUS.filter(x=>!(nu&&x.id===nu.id));
+  if(!lijst.length)return '';
+  return `<div class="mcr-kaart"><div class="mcr-kop">Stock you asked for</div>${lijst.map(x=>`
     <div style="padding:9px 0;border-top:1px solid #EFEDE7">
-      <div style="font-size:13px;font-weight:600">${veiligTekst(mgrDagNaam(x.datum))} &middot; ${veiligTekst(x.kraam)}</div>
-      <div style="font-size:13px;margin-top:2px">${veiligTekst(mgrVrTekst(x))}</div>
-      ${x.geregeld_op
-        ?`<div style="font-size:12.5px;color:#0B5E3E;background:#E6F4EE;border-radius:8px;padding:6px 9px;margin-top:5px"><b>&#10003; Sorted</b> by ${veiligTekst(x.geregeld_door||'?')} &middot; ${veiligTekst(mgrKlok(x.geregeld_op))}${x.notitie?'<br>&ldquo;'+veiligTekst(x.notitie)+'&rdquo;':''}</div>`
-        :`<div style="font-size:12.5px;color:#6B4105;background:#FEF3DF;border-radius:8px;padding:6px 9px;margin-top:5px"><b>Waiting</b>${x.notitie?' &middot; &ldquo;'+veiligTekst(x.notitie)+'&rdquo;':''}</div>`}
+      <div style="font-size:13px;font-weight:600">${veiligTekst(mgrDagNaam(x.datum))} &middot; ${veiligTekst(x.kraam)} ${mgrVrSpoedChip(x)}</div>
+      <div style="font-size:13px;margin-top:2px">${veiligTekst(mgrVrRegelTekst(x))}</div>
+      ${mgrVrUitkomstHtml(x)}
     </div>`).join('')}</div>`;
 }
 async function mgrVrStatusLaden(){
-  try{ const{data}=await sb.rpc('mgr_voorraad_status'); MGR_VR_STATUS=Array.isArray(data)?data:[]; }catch(e){ MGR_VR_STATUS=[]; }
+  try{ const{data}=await sb.rpc('mgr_vr_status'); MGR_VR_STATUS=Array.isArray(data)?data:[]; }catch(e){ MGR_VR_STATUS=[]; }
+}
+async function mgrVrDagLaden(){
+  try{
+    const{data,error}=await sb.rpc('mgr_vr_dag',{p_kraam:MGR_CL.kraam,p_datum:MGR_CL.datum});
+    if(error)throw error;
+    MGR_VRD=data||{vanaf:'17:00',open:false,aanvraag:null};
+  }catch(e){ console.error('Voorraad ophalen mislukt:',e); MGR_VRD={vanaf:'17:00',open:false,aanvraag:null,fout:true}; }
+}
+function mgrVrSpoed(v){ MGR_CL.spoed=v; MGR_CL.fout=''; mgrClTeken(); }
+function mgrVrKnopBij(){
+  const n=document.getElementById('mgrVrNiets'); if(!n)return;
+  n.style.display=(mgrVrGekozen().length||(MGR_CL.tekst||'').trim())?'none':'';
+}
+// Een verstuurde aanvraag weer openzetten om aan te passen (kan tot Bram hem afhandelt).
+function mgrVrWijzig(){
+  const a=mgrVrAanvraag(); if(!a)return;
+  const vr={}, extra=[];
+  (a.regels||[]).forEach(r=>{
+    let k=null;
+    MGR_VR.forEach(g=>g[1].forEach(p=>{ if(!k&&(p[0]===r.sleutel||mgrVrNaam(p).toLowerCase()===String(r.naam||'').toLowerCase()))k=p[0]; }));
+    if(k&&r.gevraagd)vr[k]=r.gevraagd; else extra.push((r.gevraagd?r.gevraagd+'× ':'')+r.naam);
+  });
+  MGR_CL.vr=vr; MGR_CL.tekst=[a.tekst||''].concat(extra).filter(Boolean).join(', ');
+  MGR_CL.spoed=a.niets_nodig?null:a.spoed; MGR_CL.vrWijzig=true; MGR_CL.fout=''; mgrClTeken();
+}
+function mgrVrAnnuleer(){ MGR_CL.vr={}; MGR_CL.tekst=''; MGR_CL.spoed=null; MGR_CL.vrWijzig=false; MGR_CL.fout=''; mgrClTeken(); }
+async function mgrVrVerstuur(niets){
+  const g=niets?[]:mgrVrGekozen(), t=niets?'':(MGR_CL.tekst||'').trim();
+  MGR_CL.fout='';
+  if(!niets&&!g.length&&!t){ MGR_CL.fout='Tap + for what you need, or choose Nothing needed.'; return mgrClTeken(); }
+  if(!niets&&MGR_CL.spoed==null){ MGR_CL.fout='Choose at the top: needed tomorrow or can wait.'; mgrClTeken(); window.scrollTo(0,0); return; }
+  const kn=document.getElementById(niets?'mgrVrNiets':'mgrVrStuur');
+  if(kn){kn.disabled=true;kn.textContent='Sending…';}
+  try{
+    const{error}=await sb.rpc('mgr_vr_versturen',{p_kraam:MGR_CL.kraam,p_datum:MGR_CL.datum,p_spoed:niets?null:MGR_CL.spoed,
+      p_regels:g.map(x=>({sleutel:x.k,naam:x.naam,aantal:x.n})),p_tekst:t||null});
+    if(error)throw error;
+    MGR_CL.vr={}; MGR_CL.tekst=''; MGR_CL.spoed=null; MGR_CL.vrWijzig=false;
+    await Promise.all([mgrVrDagLaden(),mgrVrStatusLaden()]);
+    toast(niets?'Sent to Bram: nothing needed.':'Stock sent to Bram.');
+    mgrClTeken(); window.scrollTo(0,0);
+  }catch(e){ MGR_CL.fout=mcrFout(e); mgrClTeken(); }
+}
+// De stap zelf: verstuurd (met status), nog niet open (voor 17:00) of het formulier.
+function mgrVrStapHtml(){
+  const V=MGR_VRD||{}, a=V.aanvraag;
+  const fout=MGR_CL.fout&&MGR_CL.stap===0?`<div style="color:#B4472B;font-size:12.5px;margin:8px 2px 0">${veiligTekst(MGR_CL.fout)}</div>`:'';
+  if(a&&!MGR_CL.vrWijzig){
+    return `<div class="mcr-kaart" style="padding:2px 15px 14px"><div class="mcr-kop" style="margin-top:12px">Stock for tomorrow</div>
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0F7A52" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M8 12l3 3 5-6"/></svg>
+        <b style="font-size:15px">Sent to Bram</b>${mgrVrSpoedChip(a)}</div>
+      <div style="font-size:12.5px;color:#6B6A66;margin-top:3px">${veiligTekst(mgrKlok(a.gewijzigd_op||a.verstuurd_op))} by ${veiligTekst(a.door||'?')}${a.gewijzigd_op?' &middot; changed':''}</div>
+      <div style="font-size:14px;line-height:1.55;margin-top:9px">${a.niets_nodig?'Nothing needed':veiligTekst(mgrVrRegelTekst(a))}</div>
+      ${a.niets_nodig?'':mgrVrUitkomstHtml(a)}
+      ${a.uitkomst?'':`<button class="mcr-linkje" style="margin-top:10px" onclick="mgrVrWijzig()">change</button>`}</div>`;
+  }
+  if(!V.open){
+    return `<div class="mcr-kaart" style="padding:2px 15px 14px"><div class="mcr-kop" style="margin-top:12px">Stock for tomorrow</div>
+      <div style="font-size:14px;line-height:1.5">You can send your stock to Bram from <b>${veiligTekst(V.vanaf||'17:00')}</b>.</div>
+      <div style="font-size:12.5px;color:#6B6A66;line-height:1.5;margin-top:4px">It is the first thing you do when you close the day. Bram gets it straight away, so do not wait until closing time.</div></div>`;
+  }
+  const keuze=(v,l,sub,kl)=>{ const aan=MGR_CL.spoed===v;
+    return `<button type="button" onclick="mgrVrSpoed(${v})" aria-pressed="${aan}" style="flex:1;text-align:left;font-family:var(--font);cursor:pointer;border-radius:12px;padding:10px 12px;touch-action:manipulation;
+      border:2px solid ${aan?kl:(MGR_CL.fout&&MGR_CL.spoed==null?'#B4472B':'#D9D7D0')};background:${aan?kl:'#fff'};color:${aan?'#fff':'#1A1917'}">
+      <div style="font-size:14.5px;font-weight:700">${l}</div><div style="font-size:12px;opacity:.85;margin-top:1px">${sub}</div></button>`; };
+  const stap=(k,t,lab)=>`<button type="button" aria-label="${t} ${veiligTekst(lab)}" onclick="mgrVrTik('${k}',${t==='More'?1:-1})"
+    style="width:44px;height:44px;border-radius:11px;border:1px solid #D9D7D0;background:#fff;font-size:22px;line-height:1;font-family:var(--font);color:#1A1917;cursor:pointer;touch-action:manipulation">${t==='More'?'+':'&minus;'}</button>`;
+  const iets=mgrVrGekozen().length||(MGR_CL.tekst||'').trim();
+  return `<div class="mcr-kaart" style="padding:2px 15px 14px"><div class="mcr-kop" style="margin-top:12px">Stock for tomorrow</div>
+      <div style="font-size:12.5px;color:#6B6A66;line-height:1.45;margin-bottom:8px">Goes straight to Bram when you send it. First choose how urgent it is.</div>
+      <div style="display:flex;gap:8px">${keuze(true,'Needed tomorrow','We run out without it','#B4472B')}${keuze(false,'Can wait','Not needed tomorrow','#1A1917')}</div>
+      <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin:14px 0 4px">
+        <span style="font-size:12.5px;color:#6B6A66;line-height:1.45">Tap + for what you need. Leave the rest at 0.</span>
+        <span id="mgrVrSom" style="font-size:12.5px;font-weight:600;white-space:nowrap">${mgrVrSamen()}</span></div>
+      ${MGR_VR.map(g=>`<div style="font-size:11px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:#94938E;margin:12px 0 2px">${g[0]}</div>`
+        +g[1].map(p=>{ const k=p[0], n=mgrVrN(k), naam=mgrVrNaam(p);
+          return `<div id="mgrVrR_${k}" style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 6px;margin:0 -6px;border-top:1px solid #EFEDE7;border-radius:8px${n?';background:#F2FBF6':''}">
+            <span style="font-size:14.5px;min-width:0">${veiligTekst(naam)}${p[2]?` <span style="font-size:12px;color:#6B6A66">${p[2]}</span>`:''}</span>
+            <span style="display:flex;align-items:center;gap:6px;flex-shrink:0">${stap(k,'Less',naam)}
+              <b id="mgrVr_${k}" style="width:30px;text-align:center;font-size:17px;font-variant-numeric:tabular-nums;color:${n?'#1A1917':'#B4B2A9'}">${n}</b>
+              ${stap(k,'More',naam)}</span></div>`; }).join('')).join('')}
+      <div style="font-size:11px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:#94938E;margin:14px 0 4px">Custom</div>
+      <input class="mcr-veld" maxlength="300" placeholder="Anything else you need" value="${veiligTekst(MGR_CL.tekst)}"
+        oninput="MGR_CL.tekst=this.value;const s=document.getElementById('mgrVrSom');if(s)s.textContent=mgrVrSamen();mgrVrKnopBij()" style="padding:10px 12px;font-size:14px">
+      ${fout}
+      <button class="mcr-knop" id="mgrVrStuur" style="margin-top:14px" onclick="mgrVrVerstuur(false)">${MGR_CL.vrWijzig?'Send the change to Bram':'Send to Bram'}</button>
+      <button class="mcr-knop licht" id="mgrVrNiets" style="margin-top:8px${iets?';display:none':''}" onclick="mgrVrVerstuur(true)">Nothing needed</button>
+      ${MGR_CL.vrWijzig?`<div style="text-align:center;margin-top:10px"><button class="mcr-linkje" onclick="mgrVrAnnuleer()">cancel, keep what I sent</button></div>`:''}</div>`;
 }
 function mgrClKies(kraam,datum){
   if(MGR_CL.kraam!==kraam||MGR_CL.datum!==datum)mgrClReset();
@@ -13395,7 +13615,7 @@ async function mcrSluitDag(){
       +`<div style="text-align:center">${mgrKn('All hours this week ›',"mcrGa('stall')")}</div>`;
     return;
   }
-  const[{data,error}]=await Promise.all([sb.rpc('mgr_afsluiting',{p_kraam:MGR_CL.kraam,p_datum:MGR_CL.datum}),mgrVrStatusLaden()]);
+  const[{data,error}]=await Promise.all([sb.rpc('mgr_afsluiting',{p_kraam:MGR_CL.kraam,p_datum:MGR_CL.datum}),mgrVrStatusLaden(),mgrVrDagLaden()]);
   if(error)throw error;
   MGR_CL_D=data||{};
   mgrClTeken();
@@ -13417,9 +13637,9 @@ function mgrClKeuzes(){
 }
 
 function mgrClStappen(){
-  const st=['Hours','People','Stall','Done'];
+  const st=['Stock','Hours','People','Stall','Done'];
   return `<div style="display:flex;gap:5px;margin-bottom:12px">${st.map((s,i)=>{
-    const n=i+1, ga=n<MGR_CL.stap;
+    const n=i, ga=n<MGR_CL.stap;
     return `<button ${ga?`onclick="MGR_CL.stap=${n};MGR_CL.fout='';mgrClTeken()"`:''} style="flex:1;border:0;background:none;padding:0;font-family:var(--font);cursor:${ga?'pointer':'default'}">
       <div style="height:4px;border-radius:2px;background:${n<=MGR_CL.stap?'#1A1917':'#D9D7D0'}"></div>
       <div style="font-size:11.5px;margin-top:4px;color:${n===MGR_CL.stap?'#1A1917':'#94938E'};font-weight:${n===MGR_CL.stap?600:400}">${s}</div></button>`;
@@ -13488,19 +13708,21 @@ function mgrClTeken(){
       <div style="font-size:12.5px;color:#6B6A66;margin-top:3px">${veiligTekst(mgrDagNaam(D.datum,true))} &middot; ${veiligTekst(mgrKlok(a.op))} by ${veiligTekst(a.door||'?')}</div></div>
       <div class="mcr-kaart"><div class="mcr-kop">Checklist</div>
       <div style="font-size:13px;line-height:1.8">Cleaning list: ${a.schoonmaak?'done':'<span style="color:#B45309">not done</span>'}<br>Gas: off<br>
-        Stock: ${a.voorraad_nodig?veiligTekst(mgrVrTekst(a)):'nothing needed'}${a.voorraad_nodig?(a.geregeld_op?' <span style="color:#0F7A52">&middot; &#10003; sorted by '+veiligTekst(a.geregeld_door||'?')+'</span>':' <span style="color:#B45309">&middot; waiting</span>'):''}
+        Stock: ${mgrVrAanvraag()?'see below':(a.voorraad_nodig?veiligTekst(mgrVrTekst(a)):'nothing needed')}
         ${a.notitie?'<br><span style="color:#6B6A66">&ldquo;'+veiligTekst(a.notitie)+'&rdquo;</span>':''}</div></div>
       ${a.dagrapport?`<div class="mcr-kaart"><div class="mcr-kop">Day report</div><div style="font-size:13px;line-height:1.55;white-space:pre-wrap">${veiligTekst(a.dagrapport)}</div></div>`:''}
       <div class="mcr-kaart" style="padding:2px 15px"><div class="mcr-kop" style="margin-top:12px">Hours</div>${mensen.map(mgrClPersoon).join('')}</div>
       <div style="font-size:12.5px;color:#6B6A66;text-align:center;margin:4px 0 14px">Need to change something? Ask Bram to reopen the day.</div>`;
-    document.getElementById('mcrMain').innerHTML=uit+mgrVrStatusHtml(); return;
+    document.getElementById('mcrMain').innerHTML=uit+(mgrVrAanvraag()?mgrVrStapHtml():'')+mgrVrStatusHtml(); return;
   }
   if(D.toekomst||!mensen.length){
     uit+=mcrLeeg(D.toekomst?'You can close this day once it has started.':'Nobody worked at this stall that day.');
+    if(!D.toekomst)uit+=mgrVrStapHtml()+mgrVrStatusHtml();
     document.getElementById('mcrMain').innerHTML=uit; return;
   }
   uit+=mgrClStappen();
   const fout=MGR_CL.fout?`<div style="color:#B4472B;font-size:12.5px;margin:6px 2px 0">${veiligTekst(MGR_CL.fout)}</div>`:'';
+  if(MGR_CL.stap===0)uit+=mgrVrStapHtml()+mgrVrStatusHtml();
   if(MGR_CL.stap===1){
     const code=D.datum===mgrVandaag()&&(MGR_CL_CODES||[]).find(c=>c.kraam_id===D.kraam_id);
     if(code)uit+=`<div class="mcr-kaart" style="padding:4px 15px 12px">${mgrCodeBlok(code.code,true)}</div>`;
@@ -13543,23 +13765,6 @@ function mgrClTeken(){
       ${jn('gas','Gas turned off')}
       ${MGR_CL.gas===false?'<div style="font-size:12.5px;color:#B4472B;margin:-4px 0 6px">Turn the gas off before you close the day.</div>':''}
 </div>`;
-    // Voorraad voor morgen: per product een teller. 0 = niets nodig.
-    const stap=(k,t,lab)=>`<button type="button" aria-label="${t} ${veiligTekst(lab)}" onclick="mgrVrTik('${k}',${t==='More'?1:-1})"
-      style="width:44px;height:44px;border-radius:11px;border:1px solid #D9D7D0;background:#fff;font-size:22px;line-height:1;font-family:var(--font);color:#1A1917;cursor:pointer;touch-action:manipulation">${t==='More'?'+':'&minus;'}</button>`;
-    uit+=`<div class="mcr-kaart" style="padding:2px 15px 14px"><div class="mcr-kop" style="margin-top:12px">Stock for tomorrow</div>
-      <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:4px">
-        <span style="font-size:12.5px;color:#6B6A66;line-height:1.45">Tap + for what you need. Leave the rest at 0.</span>
-        <span id="mgrVrSom" style="font-size:12.5px;font-weight:600;white-space:nowrap">${mgrVrSamen()}</span></div>
-      ${MGR_VR.map(g=>`<div style="font-size:11px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:#94938E;margin:12px 0 2px">${g[0]}</div>`
-        +g[1].map(p=>{ const k=p[0], n=mgrVrN(k), naam=mgrVrNaam(p);
-          return `<div id="mgrVrR_${k}" style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 6px;margin:0 -6px;border-top:1px solid #EFEDE7;border-radius:8px${n?';background:#F2FBF6':''}">
-            <span style="font-size:14.5px;min-width:0">${veiligTekst(naam)}${p[2]?` <span style="font-size:12px;color:#6B6A66">${p[2]}</span>`:''}</span>
-            <span style="display:flex;align-items:center;gap:6px;flex-shrink:0">${stap(k,'Less',naam)}
-              <b id="mgrVr_${k}" style="width:30px;text-align:center;font-size:17px;font-variant-numeric:tabular-nums;color:${n?'#1A1917':'#B4B2A9'}">${n}</b>
-              ${stap(k,'More',naam)}</span></div>`; }).join('')).join('')}
-      <div style="font-size:11px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:#94938E;margin:14px 0 4px">Custom</div>
-      <input class="mcr-veld" maxlength="300" placeholder="Anything else you need" value="${veiligTekst(MGR_CL.tekst)}"
-        oninput="MGR_CL.tekst=this.value;const s=document.getElementById('mgrVrSom');if(s)s.textContent=mgrVrSamen()" style="padding:10px 12px;font-size:14px"></div>`;
     if(D.pin_handmatig){
       const rg=mgrClPinRegels();
       uit+=`<div class="mcr-kaart" style="padding:2px 15px 12px"><div class="mcr-kop" style="margin-top:12px">Card payments today</div>
@@ -13579,20 +13784,22 @@ function mgrClTeken(){
       <textarea class="mcr-veld" rows="4" maxlength="1500" placeholder="Write your day report here" oninput="MGR_CL.rapport=this.value" style="padding:10px 12px;font-size:14px;width:100%;box-sizing:border-box;resize:vertical">${veiligTekst(MGR_CL.rapport||'')}</textarea></div>`;
   }
   if(MGR_CL.stap===4){
-    const vrLijst=mgrVrGekozen().map(x=>x.n+'\u00d7 '+x.naam).concat((MGR_CL.tekst||'').trim()?[MGR_CL.tekst.trim()]:[]);
+    const vrA=mgrVrAanvraag();
     uit+=`<div class="mcr-kaart"><div class="mcr-kop">Check and close</div>
       <div style="font-size:13px;line-height:1.55">
         <div style="padding:7px 0;border-top:1px solid #EFEDE7"><b>Hours</b><br>${mensen.map(p=>`${veiligTekst(p.naam.split(' ')[0])} <span style="color:#6B6A66">${veiligTekst(MGR_UITKOMST[p.controle]+(p.controle==='te_laat'?' '+p.controle_min+' min':''))}</span>`).join(' &middot; ')}</div>
         <div style="padding:7px 0;border-top:1px solid #EFEDE7"><b>Ratings</b><br>${mensen.map(p=>`${veiligTekst(p.naam.split(' ')[0])} <span style="color:#6B6A66">${veiligTekst(mgrOordeel(p.beoordeling))}</span>`).join(' &middot; ')}</div>
         <div style="padding:7px 0;border-top:1px solid #EFEDE7"><b>Stall</b><br>Cleaning list ${MGR_CL.schoon?'done':'<span style="color:#B45309">not done</span>'} &middot; Gas off</div>
-        <div style="padding:7px 0;border-top:1px solid #EFEDE7"><b>Stock</b><br>${vrLijst.length?veiligTekst(vrLijst.join(', ')):'Nothing needed'}</div>
+        <div style="padding:7px 0;border-top:1px solid #EFEDE7"><b>Stock</b> <span style="color:#0F7A52">&#10003; sent to Bram</span><br>${vrA&&!vrA.niets_nodig?veiligTekst(mgrVrRegelTekst(vrA)):'Nothing needed'}</div>
         <div style="padding:7px 0;border-top:1px solid #EFEDE7"><b>Day report</b><br>${(MGR_CL.rapport||'').trim()?`<span style="white-space:pre-wrap">${veiligTekst(MGR_CL.rapport.trim())}</span>`:'<span style="color:#6B6A66">Nothing written</span>'}</div>
         ${(MGR_CL_D||{}).pin_handmatig?`<div style="padding:7px 0;border-top:1px solid #EFEDE7"><b>Card payments</b><br>${mgrClPinRegels().map(r=>veiligTekst(r.tid)+' <b>'+veiligTekst(valSym()+' '+(mgrClPinGetal(r.omzet)||0).toFixed(2))+'</b>').join(' &middot; ')}</div>`:''}
       </div></div>`;
   }
-  uit+=fout+`<div style="display:flex;gap:8px;margin:10px 0 6px">${MGR_CL.stap>1?`<button class="mcr-knop licht" style="flex:1" onclick="MGR_CL.stap--;MGR_CL.fout='';mgrClTeken()">Back</button>`:''}
-    <button class="mcr-knop" style="flex:2" id="mgrClVerder" onclick="mgrClVerder()">${MGR_CL.stap===4?'Close the day':'Next'}</button></div>
-    <div style="text-align:center;margin:10px 0 4px"><button class="mcr-linkje" onclick="mcrGa('stall')">All hours this week</button></div>`;
+  // Stap Stock: het formulier heeft eigen knoppen; Next pas als er verstuurd is (of voor 17:00: alvast de uren nakijken).
+  const vrForm=MGR_CL.stap===0&&MGR_VRD.open&&(!mgrVrAanvraag()||MGR_CL.vrWijzig);
+  uit+=(MGR_CL.stap===0?'':fout)+(vrForm?'':`<div style="display:flex;gap:8px;margin:10px 0 6px">${MGR_CL.stap>0?`<button class="mcr-knop licht" style="flex:1" onclick="MGR_CL.stap--;MGR_CL.fout='';mgrClTeken()">Back</button>`:''}
+    <button class="mcr-knop${MGR_CL.stap===0&&!mgrVrAanvraag()?' licht':''}" style="flex:2" id="mgrClVerder" onclick="mgrClVerder()">${MGR_CL.stap===4?'Close the day':MGR_CL.stap===0&&!mgrVrAanvraag()?'Check the hours already':'Next'}</button></div>`)+`
+<div style="text-align:center;margin:10px 0 4px"><button class="mcr-linkje" onclick="mcrGa('stall')">All hours this week</button></div>`;
   document.getElementById('mcrMain').innerHTML=uit;
 }
 
@@ -13690,6 +13897,20 @@ async function mgrClVerder(){
   const D=MGR_CL_D||{}, mensen=D.mensen||[];
   const kn=document.getElementById('mgrClVerder');
   MGR_CL.fout='';
+  if(MGR_CL.stap===0){
+    // Verstuurd, of nog voor 17:00: door naar de uren. Anders eerst de voorraad versturen.
+    if(!mgrVrAanvraag()&&MGR_VRD.open&&!MGR_VRD.fout){ MGR_CL.fout='Send your stock to Bram first.'; return mgrClTeken(); }
+    MGR_CL.stap=1; mgrClTeken(); window.scrollTo(0,0); return;
+  }
+  if(MGR_CL.stap>=2&&!mgrVrAanvraag()&&!MGR_VRD.fout){
+    await mgrVrDagLaden();
+    if(!mgrVrAanvraag()&&!MGR_VRD.fout){
+      MGR_CL.stap=0; MGR_CL.fout=MGR_VRD.open?'Send your stock to Bram first. Then you can close the day.':'';
+      mgrClTeken(); window.scrollTo(0,0);
+      if(!MGR_VRD.open)toast('Stock opens at '+(MGR_VRD.vanaf||'17:00')+'. You can close the day after you sent it.');
+      return;
+    }
+  }
   if(MGR_CL.stap===1){
     const open=mensen.filter(p=>!p.controle||MGR_CL.wijzig[p.id]);
     if(open.length){ MGR_CL.fout='Check everyone first: '+open.map(p=>p.naam.split(' ')[0]).join(', ')+'.'; return mgrClTeken(); }
@@ -13728,10 +13949,12 @@ async function mgrClVerder(){
       const D=MGR_CL_D||{};
       // Gas (en waar fruit verkocht wordt aardbeien en bananen) hebben een eigen veld; de rest gaat als "3× Naam" mee.
       const eigen=k=>k==='gas'||(D.vraag_fruit&&(k==='aard'||k==='ban'));
-      const items=mgrVrGekozen().filter(x=>!eigen(x.k)).map(x=>x.n+'\u00d7 '+x.naam), tekst=(MGR_CL.tekst||'').trim();
+      const vrA=mgrVrAanvraag(), vrR=(vrA&&!vrA.niets_nodig&&vrA.regels)||[];
+      const vrN=k=>{ const r=vrR.find(x=>x.sleutel===k); return r?Math.max(0,Math.min(99,r.gevraagd||0)):0; };
+      const items=vrR.filter(x=>!eigen(x.sleutel)).map(x=>(x.gevraagd?x.gevraagd+'\u00d7 ':'')+x.naam), tekst=((vrA&&!vrA.niets_nodig&&vrA.tekst)||'').trim();
       const{error}=await sb.rpc('mgr_dag_afsluiten',{p_kraam:MGR_CL.kraam,p_datum:MGR_CL.datum,p_schoonmaak:MGR_CL.schoon,
         p_gas:MGR_CL.gas,p_voorraad:items.length>0||!!tekst,p_items:items,p_tekst:tekst||null,
-        p_gas_flessen:mgrVrN('gas'),p_aardbeien:D.vraag_fruit?mgrVrN('aard'):0,p_bananen:D.vraag_fruit?mgrVrN('ban'):0,
+        p_gas_flessen:vrN('gas'),p_aardbeien:D.vraag_fruit?vrN('aard'):0,p_bananen:D.vraag_fruit?vrN('ban'):0,
         p_pin:D.pin_handmatig?mgrClPinRegels().map(r=>({tid:r.tid,omzet:mgrClPinGetal(r.omzet)})):null,
         p_dagrapport:(MGR_CL.rapport||'').trim()||null});
       if(error)throw error;
