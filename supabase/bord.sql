@@ -114,7 +114,8 @@ begin
     if p_pin !~ '^\d{4,8}$' then return jsonb_build_object('ok', false, 'fout', 'pin_vorm'); end if;
     insert into public.bord_geheim (id, pin_hash) values (1, extensions.crypt(p_pin, extensions.gen_salt('bf')))
     on conflict (id) do update set pin_hash = excluded.pin_hash, gezet_op = now();
-    delete from public.bord_sessies;
+    -- 'where true' is nodig: via de API weigert safeupdate een DELETE zonder WHERE.
+    delete from public.bord_sessies where true;
     v_nieuw := true;
   end if;
   v_sleutel := encode(extensions.gen_random_bytes(32), 'hex');

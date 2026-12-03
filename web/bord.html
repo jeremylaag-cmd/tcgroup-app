@@ -399,7 +399,11 @@ function koppel(pin){
     if(j.fout==='pin_nodig'){S.stap='pin1';}
     else if(j.fout==='pin_vorm'){S.stap='pin1';S.melding='De pincode moet uit 4 tot 8 cijfers bestaan.';}
     else{S.stap='code';S.melding='Deze code klopt niet of is verlopen.';}
-    teken();}).catch(function(e){S.bezig=false;S.melding='Geen verbinding. Probeer het opnieuw.';teken();});
+    teken();}).catch(function(e){S.bezig=false;S.invoer='';
+      // Een fout van de database is iets anders dan geen internet: laat zien welke van de twee het is.
+      S.melding=/Failed to fetch|NetworkError|Load failed/i.test((e&&e.message)||'')?'Geen internetverbinding. Probeer het opnieuw.':'Er ging iets mis bij het koppelen ('+((e&&e.message)||'onbekend')+'). Geef dit door aan Bram.';
+      if(S.stap==='pin2'){S.stap='pin1';S.pin1='';}
+      teken();});
 }
 
 document.addEventListener('click',function(ev){
