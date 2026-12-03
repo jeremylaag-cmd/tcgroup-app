@@ -4409,7 +4409,7 @@ const CREW_NL={
 "Why didn't they clock in? (Bram sees this)":'Waarom niet ingeklokt? (Bram ziet dit)','Save hours':'Uren opslaan','Fill in when they started and finished.':'Vul in wanneer diegene begon en stopte.',
 'Say why they did not clock in.':'Zeg waarom diegene niet inklokte.','Hours added. Bram still approves them.':'Uren toegevoegd. Bram keurt ze nog goed.',
 'Say why you change the rating.':'Zeg waarom je het oordeel wijzigt.','Rating saved':'Oordeel opgeslagen','Check everyone first:':'Controleer eerst iedereen:',
-'Choose a rating for':'Kies een oordeel voor','Answer all three.':'Beantwoord alle drie.','Answer both: cleaning list and gas.':'Beantwoord beide: schoonmaaklijst en gas.','Stock for tomorrow':'Voorraad voor morgen','Needed tomorrow':'Morgen nodig','Can wait':'Kan wachten','We run out without it':'Zonder dit zijn we op','Not needed tomorrow':'Morgen niet per se nodig',
+'Choose a rating for':'Kies een oordeel voor','Answer all three.':'Beantwoord alle drie.','Answer both: cleaning list and gas.':'Beantwoord beide: schoonmaaklijst en gas.','Stock for tomorrow':'Voorraad voor morgen','Needed tomorrow':'Morgen nodig','No phone number in their profile':'Geen telefoonnummer in het profiel','Can wait':'Kan wachten','We run out without it':'Zonder dit zijn we op','Not needed tomorrow':'Morgen niet per se nodig',
 'Goes straight to Bram when you send it. First choose how urgent it is.':'Gaat direct naar Bram zodra je verstuurt. Kies eerst hoe dringend het is.','Send to Bram':'Naar Bram sturen','Send the change to Bram':'Wijziging naar Bram sturen',
 'cancel, keep what I sent':'annuleren, laat staan wat ik stuurde','Sent to Bram':'Verstuurd naar Bram','Stock sent to Bram.':'Voorraad naar Bram gestuurd.','Sent to Bram: nothing needed.':'Naar Bram gestuurd: niets nodig.',
 'Tap + for what you need, or choose Nothing needed.':'Tik op + voor wat je nodig hebt, of kies Niets nodig.','Choose at the top: needed tomorrow or can wait.':'Kies bovenaan: morgen nodig of kan wachten.',
@@ -12918,6 +12918,19 @@ function mgrOordeel(v){ const o=MGR_OORDELEN.find(x=>x[0]===v); return o?o[1]:''
 function mgrMaandag(d){ const x=new Date(d.getFullYear(),d.getMonth(),d.getDate()); x.setDate(x.getDate()-((x.getDay()+6)%7)); return x; }
 function mgrKlok(t){ return t?new Date(t).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}):''; }
 function mgrWanneer(t){ return t?new Date(t).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):''; }
+// Telefoonnummer van een verkoper met Call en WhatsApp (Team). Een nummer dat met 0 begint
+// krijgt voor WhatsApp het landnummer van de markt.
+function mgrTelRij(t){
+  const s=String(t||'').replace(/[^\d+]/g,'');
+  if(!s)return '<div style="font-size:12.5px;color:#B45309;margin-top:6px">No phone number in their profile</div>';
+  const land=({PAR:'33',NL:'31'})[dezeMarkt()]||'44';
+  const wa=s.startsWith('+')?s.slice(1):s.startsWith('00')?s.slice(2):s.startsWith('0')?land+s.slice(1):s;
+  const kn='width:auto;display:inline-block;padding:8px 13px;font-size:13px;text-decoration:none';
+  return `<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:7px">
+    <a href="tel:${veiligTekst(s)}" class="notr" style="font-size:15px;font-weight:600;color:#1A1917;text-decoration:none;font-variant-numeric:tabular-nums;margin-right:auto">${veiligTekst(t)}</a>
+    <a href="tel:${veiligTekst(s)}" class="mcr-knop" style="${kn}">Call</a>
+    <a href="https://wa.me/${veiligTekst(wa)}" target="_blank" rel="noopener" class="mcr-knop licht" style="${kn}">WhatsApp</a></div>`;
+}
 function mgrTel(t){ const s=String(t||'').replace(/[^\d+]/g,''); return s?`<a href="tel:${veiligTekst(s)}" style="color:#2A4EA8;text-decoration:none">${veiligTekst(t)}</a>`:''; }
 
 async function mcrRota(){
@@ -14097,6 +14110,7 @@ function mgrTeamLijst(){
           ${m.beoordeling?`<span class="mcr-chip" style="background:#F3F2EE;color:#6B6A66">${veiligTekst(mgrOordeel(m.beoordeling))}</span>`:'<span class="mcr-chip" style="background:#FEF6E7;color:#B45309">no rating</span>'}</span>
         <button class="mcr-linkje" onclick="mgrTeamOpen('${veiligJs(m.id)}')">${open?'close':'edit'}</button></div>
       <div style="font-size:12.5px;color:#6B6A66;margin-top:2px">${mgrKledingTekst(m)} &middot; ${m.shifts||0} shift${m.shifts===1?'':'s'}</div>
+      ${mgrTelRij(m.telefoon)}
       ${open?`<div style="background:#FAF9F6;border-radius:11px;padding:10px 12px;margin-top:9px">
         <div class="mcr-label">Rating</div>
         <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
