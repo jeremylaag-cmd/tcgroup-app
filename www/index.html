@@ -1737,6 +1737,7 @@ textarea.crm-in{resize:vertical;line-height:1.5}
     </div>
     <div class="mcr-avatar" id="mcrAvatar"></div>
   </header>
+  <button id="mgrPzBalk" onclick="MGR_DAG=null;mcrGa('rota')" style="display:none;flex-shrink:0;width:100%;border:none;border-bottom:1px solid #F3D9A4;background:#FEF6E7;color:#8A5307;font-family:var(--font);font-size:13.5px;font-weight:600;padding:10px 16px;text-align:left;cursor:pointer"></button>
   <main class="mcr-main" id="mcrMain"></main>
   <nav class="mcr-nav" id="mcrNav"></nav>
 </div>
@@ -7901,9 +7902,23 @@ function mbUrenKopZet(){
     `${n} ${n===1?'registratie wacht':'registraties wachten'}${verg?` &middot; <b style="color:#B45309">${verg} zonder eindtijd</b>`:''}${werk?` &middot; ${werk} nu aan het werk`:''}`
     +' &middot; tijden in Britse tijd &middot; stuk voor stuk, er is bewust geen knop die alles tegelijk goedkeurt');
 }
+// De losse pauzes per registratie (kraammanager start/stopt, of +15).
+let MB_PZ={};
+async function mbPzLaden(){
+  try{ const{data,error}=await sb.rpc('mcr_pauzes_lijst',{p_van:fmt(new Date(Date.now()-45*86400000)),p_tot:fmt(new Date(Date.now()+86400000))});
+    if(error)return; MB_PZ={}; (data||[]).forEach(r=>{ MB_PZ[r.uren_id]=r.pauzes; }); }catch(e){ console.error(e); }
+}
+function mbPzHtml(r){
+  const z=MB_PZ[r.uren_id]; if(!z)return '';
+  const l=z.lijst||[]; if(!l.length&&!z.lopend)return '';
+  const t=l.map(b=>b.soort==='toegevoegd'?`+15 door ${b.door||'manager'} (${mbKlokT(b.van)})`
+    :`${mbKlokT(b.van)}–${mbKlokT(b.tot)} ${Number(b.min)||0} min${b.aangepast_door?', aangepast door '+b.aangepast_door:(b.door?', '+b.door:'')}`);
+  if(z.lopend)t.push('nu op pauze sinds '+mbKlokT(z.lopend.sinds));
+  return `<div style="font-size:10.5px;color:var(--muted);margin-top:3px;white-space:normal;min-width:150px;max-width:230px;line-height:1.45" title="Pauzes geregistreerd door de kraammanager">${t.map(veiligTekst).join('<br>')}</div>`;
+}
 async function mbUrenAkkoord(){
   const [o,v]=await Promise.all([sb.rpc('mcr_uren_open',{p_van:null,p_tot:null}),
-    sb.rpc('mcr_uren_vraag').then(x=>x,()=>({data:[]})),echtInLaden()]);
+    sb.rpc('mcr_uren_vraag').then(x=>x,()=>({data:[]})),echtInLaden(),mbPzLaden()]);
   if(o.error)throw o.error;
   MB_UREN_RIJEN=(o.data||[]).slice().sort((a,b)=>String(a.datum).localeCompare(String(b.datum))
     ||String(a.kraam||'').localeCompare(String(b.kraam||''))||String(a.naam||'').localeCompare(String(b.naam||'')));
@@ -7960,7 +7975,8 @@ function mbUurRijHtml(r){
       ${echtIn(r)?`<div style="font-size:10.5px;color:#B4472B;margin-top:2px;white-space:nowrap">echt ingeklokt ${veiligTekst(mbKlokT(echtIn(r)))}, telt vanaf ${veiligTekst(mbKlokT(r.ingeklokt_op))}</div>`:''}
       ${r.uit_door?`<div style="font-size:10.5px;color:#B45309;margin-top:2px;white-space:nowrap" title="${veiligTekst(mbKlokDatum(r.uit_op))}">eindtijd door ${veiligTekst(r.uit_door)}</div>`:''}</td>
     <td><input type="number" min="0" max="180" class="mb-getal" style="width:58px" id="mbUP${id}" data-oud="${veiligTekst(r.pauze)}" value="${veiligTekst(r.pauze)}" oninput="mbUurGewijzigd('${jid}')">
-      ${r.pauze_door?`<div style="font-size:10.5px;color:#B45309;margin-top:2px;white-space:nowrap" title="${veiligTekst(mbKlokDatum(r.pauze_op))}">door ${veiligTekst(r.pauze_door)}</div>`:''}</td>
+      ${r.pauze_door?`<div style="font-size:10.5px;color:#B45309;margin-top:2px;white-space:nowrap" title="${veiligTekst(mbKlokDatum(r.pauze_op))}">door ${veiligTekst(r.pauze_door)}</div>`:''}
+      ${mbPzHtml(r)}</td>
     <td style="font-variant-numeric:tabular-nums;font-weight:600">${open?'&mdash;':veiligTekst(mbNum(r.uren,2))}</td>
     <td style="font-variant-numeric:tabular-nums">${open?'&mdash;':veiligTekst(mbPond(r.bedrag))}</td>
     <td style="white-space:nowrap">
@@ -11639,6 +11655,7 @@ function mcrNav(){
       <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="${aan?'#1A1917':'#94938E'}" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${MCR_ICO[k]}</svg>
       <span>${l}</span></button>`;
   }).join('');
+  if(typeof mgrPzBalk==='function')mgrPzBalk();
 }
 
 // opt.stil: verversen op de achtergrond (live bijwerken, terug in de app).
@@ -12312,6 +12329,7 @@ async function mcrKlok0(){
   }
   if(r.error)throw r.error;
   MCR_STATUS=(r.data&&typeof r.data==='object'&&!Array.isArray(r.data))?r.data:((r.data&&r.data[0])||{});
+  if(MCR_STATUS.uren_id&&!MCR_STATUS.vergeten)await mcrPzLaden(); else MCR_PZ=null;
   mcrKlokTeken();
 }
 // De Londense kalenderdag van een tijdstip ("2026-11-09"), los van de telefoon.
@@ -12324,6 +12342,37 @@ function mcrSinds(ts,lang){
 }
 // Tegen dubbel tikken: zolang een klokverzoek loopt, doet een tweede tik niets.
 let MCR_KLOK_BEZIG=false;
+// ─── Pauzes op het klokscherm van de verkoper ────────────────────────────
+// De kraammanager start en stopt de pauzes; hier staat alleen wat er
+// geregistreerd is. MCR_PZ is leeg zolang het voor deze dag niet aan staat:
+// dan werkt alles zoals voorheen (zelf een pauze kiezen bij het uitklokken).
+let MCR_PZ=null, MCR_PZ_LAATST=0;
+async function mcrPzLaden(){
+  try{ const{data,error}=await sb.rpc('mcr_mijn_pauze'); if(!error)MCR_PZ=(data&&data.actief)?data:null; }
+  catch(e){ console.warn('Pauze laden mislukt:',e); }
+  MCR_PZ_LAATST=Date.now();
+}
+function mcrPzSleutel(){ const P=MCR_PZ; return P?JSON.stringify([P.totaal,P.lopend&&P.lopend.id,(P.lijst||[]).map(b=>[b.id,b.min])]):''; }
+function mcrPzMin(sinds){ return Math.max(0,Math.floor(Date.now()/60000)-Math.floor(new Date(sinds).getTime()/60000)); }
+function mcrPzKaart(){
+  const P=MCR_PZ; if(!P)return '';
+  const l=P.lijst||[];
+  const regels=l.map(b=>`<div style="display:flex;justify-content:space-between;gap:10px;font-size:12.5px;color:#6B6A66;padding:3px 0">
+      <span>${b.soort==='toegevoegd'?'Added by '+veiligTekst(b.door||'your stall manager')+', '+veiligTekst(mcrKlok(b.van)):veiligTekst(mcrKlok(b.van))+' to '+veiligTekst(mcrKlok(b.tot))}</span>
+      <span style="white-space:nowrap">${Number(b.min)||0} min</span></div>`).join('');
+  let uit='';
+  if(P.lopend){
+    uit+=`<div style="background:#FEF6E7;border:1px solid #F3D9A4;border-radius:14px;padding:16px 14px;margin:18px auto 0;max-width:320px">
+      <div style="font-size:13.5px;color:#8A5307;font-weight:600">On break since ${veiligTekst(mcrKlok(P.lopend.sinds))}</div>
+      <div id="mcrPzTeller" data-sinds="${veiligTekst(P.lopend.sinds)}" style="font-size:34px;font-weight:700;color:#8A5307;margin-top:2px">${mcrPzMin(P.lopend.sinds)} min</div>
+      ${P.lopend.door?`<div style="font-size:12.5px;color:#8A5307">Started by ${veiligTekst(P.lopend.door)}</div>`:''}
+      <div style="font-size:12.5px;color:#8A5307;line-height:1.5;margin-top:8px">Back at the stall? Ask your stall manager to end your break.</div></div>`;
+  }
+  if(l.length||P.lopend)uit+=`<div style="max-width:320px;margin:14px auto 0;text-align:left">
+      <div style="display:flex;justify-content:space-between;font-size:12.5px;font-weight:700;color:#1A1917;padding-bottom:2px"><span>Breaks today</span><span>${Number(P.totaal)||0} min${P.lopend?' so far':''}</span></div>${regels}</div>`;
+  else uit+=`<div style="font-size:12.5px;color:#6B6A66;line-height:1.5;margin:12px auto 0;max-width:290px">No breaks today yet. Your stall manager starts and ends your breaks in the app.</div>`;
+  return uit;
+}
 function mcrKlokKnop(id,bezig,tekst){
   const k=document.getElementById(id); if(!k)return;
   if(bezig){ if(!k.dataset.tekst)k.dataset.tekst=k.textContent; k.disabled=true; k.style.opacity='.6'; k.textContent=tekst; }
@@ -12340,9 +12389,11 @@ async function mcrUitklokVraag(){
   // De standaardpauze komt uit de afspraak van de vestiging (bv. 30 min boven
   // 6 uur), berekend op de gewerkte tijd. De medewerker mag hem aanpassen.
   let v={minuten:Math.max(0,Math.round((Date.now()-new Date(st.ingeklokt_op).getTime())/60000)),pauze:0,drempel_uren:6,pauze_regel:30};
-  try{ const{data}=await sb.rpc('mcr_pauze_voorstel'); if(data&&data[0])v=data[0]; }catch(e){}
+  const viaMgr=!!MCR_PZ;   // pauzes via de kraammanager: de server telt ze zelf op
+  if(viaMgr){ try{ await mcrPzLaden(); }catch(e){} }
+  else{ try{ const{data}=await sb.rpc('mcr_pauze_voorstel'); if(data&&data[0])v=data[0]; }catch(e){} }
   const min=Number(v.minuten)||0;
-  MCR_PAUZE_KEUZE=Number(v.pauze)||0;
+  MCR_PAUZE_KEUZE=(viaMgr&&MCR_PZ)?null:(Number(v.pauze)||0);
   const regel=Number(v.pauze_regel)||30, drempel=Number(v.drempel_uren)||6;
   const uitleg=MCR_PAUZE_KEUZE
     ?`For a shift this long the standard break is <b style="color:#1A1917">${MCR_PAUZE_KEUZE} min</b>. Took more or less? Change it here.`
@@ -12354,11 +12405,13 @@ async function mcrUitklokVraag(){
       <div style="font-size:13px;color:#6B6A66;margin-top:4px">${Math.floor(min/60)}h ${String(min%60).padStart(2,'0')}m since ${veiligTekst(mcrSinds(st.ingeklokt_op))}</div>
     </div>
     <div class="mcr-kaart" style="margin-top:20px">
-      <label class="mcr-label">Break</label>
+      ${viaMgr&&MCR_PZ?`<label class="mcr-label">Breaks today</label>
+      <div style="font-size:15px;font-weight:700;color:#1A1917">${Number(MCR_PZ.totaal)||0} min${MCR_PZ.lopend?' <span style="font-size:12.5px;font-weight:500;color:#8A5307">plus the break that is running now</span>':''}</div>
+      <div style="font-size:12.5px;color:#6B6A66;line-height:1.5;margin-top:4px">Registered by your stall manager. Not right? Tell your stall manager today.</div>`:`<label class="mcr-label">Break</label>
       <div style="font-size:12.5px;color:#6B6A66;line-height:1.5;margin-bottom:10px">${uitleg}</div>
       <div id="mcrPauzeKnoppen" style="display:flex;gap:5px">
         ${[0,15,30,45,60].map(p=>`<div class="mcr-chip${p===MCR_PAUZE_KEUZE?' on':''}" data-min="${p}" onclick="mcrPauzeKies(${p})" style="cursor:pointer;flex:1;text-align:center;padding:9px 0;font-size:13px">${p===0?'None':p+' min'}</div>`).join('')}
-      </div>
+      </div>`}
       <label class="mcr-label" style="margin-top:14px">Anything Bram should know?</label>
       <textarea class="mcr-veld" id="mcrKlokNotitie" rows="2" placeholder="Stayed on to help pack down&hellip;"></textarea>
     </div>
@@ -12436,6 +12489,12 @@ function mcrKlokTeken(){
         if(!el){clearInterval(MCR_TIMER);MCR_TIMER=null;return;}
         const mm=Math.max(0,Math.round((Date.now()-new Date(MCR_STATUS.ingeklokt_op).getTime())/60000));
         el.textContent=Math.floor(mm/60)+':'+String(mm%60).padStart(2,'0');
+        const pt=document.getElementById('mcrPzTeller'); if(pt)pt.textContent=mcrPzMin(pt.dataset.sinds)+' min';
+        // Pauzes: af en toe kijken of de manager iets gestart of gestopt heeft.
+        if(MCR_PZ&&!document.hidden&&Date.now()-MCR_PZ_LAATST>45000){
+          const oud=mcrPzSleutel(); MCR_PZ_LAATST=Date.now();
+          mcrPzLaden().then(()=>{ if(mcrPzSleutel()!==oud&&MCR_TAB==='clock'&&document.getElementById('mcrTeller')&&!MCR_KLOK_BEZIG)mcrKlokTeken(); });
+        }
       },15000);
     }
     m.innerHTML=`
@@ -12447,6 +12506,7 @@ function mcrKlokTeken(){
         <div style="font-size:13px;color:#6B6A66;margin-top:2px">since ${veiligTekst(mcrSinds(st.ingeklokt_op,true))}</div>
         ${st.echt_ingeklokt_op?`<div style="font-size:12.5px;color:#B4472B;line-height:1.5;margin:10px auto 0;max-width:290px">You clocked in too late at: ${veiligTekst(mcrKlok(st.echt_ingeklokt_op))}</div>`
           :new Date(st.ingeklokt_op).getTime()>Date.now()?`<div style="font-size:12.5px;color:#6B6A66;line-height:1.5;margin:10px auto 0;max-width:280px">You're early &ndash; thanks! Your hours count from ${veiligTekst(mcrKlok(st.ingeklokt_op))}, when your shift starts.</div>`:''}
+        ${mcrPzKaart()}
         <div class="mcr-cirkel uit" style="margin-top:26px" onclick="mcrUitklokVraag()">
           <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round"><rect x="7" y="7" width="10" height="10" rx="2"/></svg>
           <span style="font-size:15px;font-weight:600">Clock out</span>
@@ -12947,7 +13007,8 @@ async function mcrRota(){
   const [{data,error},ag,afs,nu]=await Promise.all([sb.rpc('mgr_rooster',{p_van:van}),
     sb.rpc('mgr_agenda',{p_van:van,p_tot:fmt(tot)}).then(x=>x,()=>({data:[]})),
     sb.rpc('mgr_afsluit_overzicht').then(x=>x,()=>({data:[]})),
-    metVandaag?sb.rpc('mgr_vandaag').then(x=>x,()=>({data:null})):Promise.resolve({data:null})]);
+    metVandaag?sb.rpc('mgr_vandaag').then(x=>x,()=>({data:null})):Promise.resolve({data:null}),
+    metVandaag?mgrPzLaden():null]);
   if(error)throw error;
   if(MCR_TAB!=='rota'||MGR_DAG)return;   // intussen ergens anders heen getikt
   if(nu&&!nu.error&&nu.data){ MGR_NU=nu.data; MGR_NU_VERSCHIL=new Date(nu.data.nu).getTime()-Date.now(); }
@@ -13036,20 +13097,23 @@ function mgrVandaagHtml(){
       else if(st!==null&&nu>=st+60000)G.mist.push(p);
       else G.later.push(p);
     });
+    // Pauzes via de kraammanager: wie nu op pauze is staat apart, bovenaan.
+    G.pz=mgrPzAan()?G.in.filter(p=>mgrPzVan(p).lopend):[];
+    if(G.pz.length)G.in=G.in.filter(p=>!mgrPzVan(p).lopend);
     const tijd=p=>p.start?`${veiligTekst(mcrTijd(p.start))}–${p.tot_sluit||!p.eind?'close':veiligTekst(mcrTijd(p.eind))}`:'not on the rota';
     const kraam=veiligJs(k.kraam_id);
-    const rij=(p,status,kleur,knoppen)=>`<div style="padding:9px 0;border-top:1px solid #EFEDE7">
+    const rij=(p,status,kleur,knoppen,onder)=>`<div style="padding:9px 0;border-top:1px solid #EFEDE7">
         <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px">
           <span style="font-size:14px;font-weight:600;min-width:0">${veiligTekst(p.naam)}</span>
           <span style="font-size:12px;color:#6B6A66;white-space:nowrap;font-variant-numeric:tabular-nums">${tijd(p)}</span></div>
         <div style="font-size:12.5px;color:${kleur};margin-top:2px">${status}</div>
-        ${knoppen?`<div style="display:flex;gap:6px;margin-top:7px;flex-wrap:wrap">${knoppen}</div>`:''}</div>`;
+        ${knoppen?`<div style="display:flex;gap:6px;margin-top:7px;flex-wrap:wrap">${knoppen}</div>`:''}${onder||''}</div>`;
     const bel=p=>{ const s=String(p.telefoon||'').replace(/[^\d+]/g,'');
       return s?`<a href="tel:${veiligTekst(s)}" class="mcr-knop licht" style="width:auto;display:inline-block;padding:8px 12px;font-size:13px;text-decoration:none">Call</a>`:''; };
     const klokKnop=(p,zwart)=>`<button class="mcr-knop${zwart?'':' licht'}" id="mgrNuK${veiligTekst(p.id)}" style="width:auto;display:inline-block;padding:8px 12px;font-size:13px"
         onclick="mgrNuInklokken('${kraam}','${veiligJs(p.id)}')">Clock in now</button>`;
     const kop=(t,kleur)=>`<div style="font-size:11.5px;font-weight:700;color:${kleur};text-transform:uppercase;letter-spacing:.04em;margin:12px 0 0">${t}</div>`;
-    const tel=[G.in.length?G.in.length+' in':'',G.mist.length?`<span style="color:#B4472B">${G.mist.length} not in yet</span>`:'',
+    const tel=[G.pz.length?`<span style="color:#8A5307">${G.pz.length} on break</span>`:'',G.in.length?G.in.length+' in':'',G.mist.length?`<span style="color:#B4472B">${G.mist.length} not in yet</span>`:'',
                G.later.length?G.later.length+' later':'',G.klaar.length?G.klaar.length+' done':''].filter(Boolean).join(' &middot; ');
     uit+=`<div class="mcr-kaart" style="border-color:#1A1917">
       <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
@@ -13058,6 +13122,10 @@ function mgrVandaagHtml(){
         <span style="font-size:12px;color:#6B6A66">open ${veiligTekst(mcrTijd(k.open_van))}–${veiligTekst(mcrTijd(k.open_tot))}${k.afgesloten?' &middot; closed ✓':''}</span></div>
       <div style="font-size:12.5px;color:#6B6A66;margin-top:3px">${tel||'Nobody on the rota today.'}</div>
       ${mgrCodeBlok(k.code)}`;
+    if(G.pz.length){
+      uit+=kop('On break','#8A5307');
+      G.pz.forEach(p=>{ uit+=mgrPzRijOpPauze(p,k,rij); });
+    }
     if(G.mist.length){
       uit+=kop('Not clocked in','#B4472B');
       G.mist.forEach(p=>{
@@ -13070,7 +13138,7 @@ function mgrVandaagHtml(){
     }
     if(G.in.length){
       uit+=kop('Clocked in','#0F7A52');
-      G.in.forEach(p=>{ uit+=rij(p,`<span style="display:inline-block;width:7px;height:7px;border-radius:50%;background:#0F7A52;margin-right:5px"></span>In since ${veiligTekst(mgrKlok(p.in))}${p.in_door?' &middot; clocked in by '+veiligTekst(p.in_door):''}`,'#0F7A52',''); });
+      G.in.forEach(p=>{ uit+=rij(p,`<span style="display:inline-block;width:7px;height:7px;border-radius:50%;background:#0F7A52;margin-right:5px"></span>In since ${veiligTekst(mgrKlok(p.in))}${p.in_door?' &middot; clocked in by '+veiligTekst(p.in_door):''}`,'#0F7A52',mgrPzKnoppen(p,k),mgrPzOnder(p,k)); });
     }
     if(G.later.length){
       uit+=kop('Later today','#6B6A66');
@@ -13081,11 +13149,183 @@ function mgrVandaagHtml(){
     }
     if(G.klaar.length){
       uit+=kop('Done','#6B6A66');
-      G.klaar.forEach(p=>{ uit+=rij(p,p.uit?`Finished ${veiligTekst(mgrKlok(p.uit))}`:veiligTekst(MGR_UITKOMST[p.controle]||''),'#8A8984',''); });
+      G.klaar.forEach(p=>{ uit+=rij(p,p.uit?`Finished ${veiligTekst(mgrKlok(p.uit))}`:veiligTekst(MGR_UITKOMST[p.controle]||''),'#8A8984','',mgrPzOnder(p,k)); });
     }
     uit+='</div>';
   });
   return uit;
+}
+// ─── Pauzes: de kraammanager start en stopt ──────────────────────────────
+// Bij iedereen die ingeklokt is staan +15 en Break. Wie op pauze is schuift
+// naar boven met een lopende teller en de knop Back. Loopt een pauze langer
+// dan de herinnering (20 min), dan vraagt Back eerst of dat klopt. Alles is
+// vijf seconden ongedaan te maken; daarna alleen met een reden (Edit).
+// De database bepaalt of het voor deze dag al aan staat (actief).
+let MGR_PZ=null, MGR_PZ_VERSCHIL=0, MGR_PZ_VRAAG=null, MGR_PZ_EDIT=null, MGR_PZ_BEZIG=false, MGR_PZ_TIK=null, MGR_PZ_POLL=0, MGR_PZ_UNDO_T=null;
+async function mgrPzLaden(){
+  try{
+    const{data,error}=await sb.rpc('mgr_pauzes_vandaag'); if(error)throw error;
+    MGR_PZ=data||null; if(data&&data.nu)MGR_PZ_VERSCHIL=new Date(data.nu).getTime()-Date.now();
+  }catch(e){ console.warn('Pauzes laden mislukt:',e); }
+  MGR_PZ_POLL=Date.now(); mgrPzBalk(); mgrPzTikAan();
+}
+function mgrPzAan(){ return !!(MGR_PZ&&MGR_PZ.actief); }
+function mgrPzVan(p){ return (mgrPzAan()&&p&&p.uren_id&&MGR_PZ.uren&&MGR_PZ.uren[p.uren_id])||{totaal:0,lopend:null,lijst:[]}; }
+// Hele minuten, net als de server: 14:05:50 tot 14:17:10 is 12 minuten.
+function mgrPzMin(sinds){ return Math.max(0,Math.floor((Date.now()+MGR_PZ_VERSCHIL)/60000)-Math.floor(new Date(sinds).getTime()/60000)); }
+function mgrPzDuur(min){ return min<60?min+' min':Math.floor(min/60)+' h '+(min%60)+' min'; }
+function mgrPzNaam(uren){
+  for(const k of (MGR_NU&&MGR_NU.kramen)||[])for(const p of k.mensen||[])if(p.uren_id===uren)return String(p.naam||'').split(' ')[0];
+  return 'this person';
+}
+function mgrPzRegel(b){
+  return b.soort==='toegevoegd'?`+15 by ${b.door||'manager'}, ${mgrKlok(b.van)}`:`${mgrKlok(b.van)} to ${mgrKlok(b.tot)}, ${Number(b.min)||0} min`;
+}
+function mgrPzTeken(){ const el=document.getElementById('mgrVandaag'); if(el&&MCR_TAB==='rota'&&!MGR_DAG)el.innerHTML=mgrVandaagHtml(); mgrPzBalk(); }
+function mgrPzKnoppen(p,k){
+  if(!mgrPzAan()||!p.uren_id||k.afgesloten)return '';
+  const u=veiligJs(p.uren_id);
+  return `<button class="mcr-knop licht" style="width:auto;display:inline-block;padding:11px 16px;font-size:14px;min-width:66px" onclick="mgrPzPlus('${u}')">+15</button>
+    <button class="mcr-knop" style="width:auto;display:inline-block;padding:11px 20px;font-size:14px;min-width:96px" onclick="mgrPzStart('${u}')">Break</button>`;
+}
+function mgrPzOnder(p,k){
+  if(!mgrPzAan()||!p.uren_id)return '';
+  const z=mgrPzVan(p), l=z.lijst||[]; if(!l.length&&!z.totaal)return '';
+  const laatste=l[l.length-1];
+  let uit=`<div style="font-size:12.5px;color:#6B6A66;margin-top:6px;line-height:1.5">Breaks today ${Number(z.totaal)||0} min`;
+  if(laatste)uit+=` &middot; last: ${veiligTekst(mgrPzRegel(laatste))}`+(k.afgesloten?'':` <button class="mcr-linkje" onclick="mgrPzEditOpen('${veiligJs(laatste.id)}','${veiligJs(p.uren_id)}')">Edit</button>`);
+  uit+='</div>';
+  if(MGR_PZ_EDIT&&MGR_PZ_EDIT.uren===p.uren_id)uit+=mgrPzEditHtml(z);
+  return uit;
+}
+function mgrPzRijOpPauze(p,k,rij){
+  const z=mgrPzVan(p), L=z.lopend, min=mgrPzMin(L.sinds), lang=min>=(Number(MGR_PZ.herinnering)||20);
+  const vraag=!!(MGR_PZ_VRAAG&&MGR_PZ_VRAAG.uren===p.uren_id);
+  const status=`<span style="display:inline-block;width:7px;height:7px;border-radius:50%;background:#B45309;margin-right:5px"></span>On break since ${veiligTekst(mgrKlok(L.sinds))} &middot; <b data-pz-sinds="${veiligTekst(L.sinds)}">${mgrPzDuur(min)}</b>${L.door?' &middot; started by '+veiligTekst(L.door):''}`;
+  const knop=k.afgesloten||vraag?'':`<button class="mcr-knop" style="width:auto;display:inline-block;padding:11px 26px;font-size:14px;min-width:96px;background:#B45309;border-color:#B45309;color:#fff" onclick="mgrPzBack('${veiligJs(p.uren_id)}')">Back</button>`;
+  let onder=Number(z.totaal)?`<div style="font-size:12.5px;color:#6B6A66;margin-top:6px">Earlier today ${Number(z.totaal)} min</div>`:'';
+  if(vraag)onder+=mgrPzVraagHtml(p,min);
+  return rij(p,status,lang?'#B4472B':'#8A5307',knop,onder);
+}
+function mgrPzVraagHtml(p,min){
+  const V=MGR_PZ_VRAAG, u=veiligJs(p.uren_id), vn=veiligTekst(String(p.naam||'').split(' ')[0]);
+  const kn=(t,f,zwart)=>`<button class="mcr-knop${zwart?'':' licht'}" style="margin-top:8px" onclick="${f}">${t}</button>`;
+  const doos='background:#FEF6E7;border:1px solid #F3D9A4;border-radius:12px;padding:12px;margin-top:9px';
+  if(V.stap===1)return `<div data-mcr-blijf style="${doos}">
+    <div style="font-size:14.5px;font-weight:700;color:#1A1917">This break ran ${mgrPzDuur(min)}</div>
+    <div style="font-size:12.5px;color:#6B6A66;margin-top:2px">${vn}, since ${veiligTekst(mgrKlok(mgrPzVan(p).lopend.sinds))}. Is that right?</div>
+    ${kn('Yes, '+mgrPzDuur(min),`mgrPzStop('${u}')`,true)}${kn('No, '+vn+' was back earlier',`MGR_PZ_VRAAG.stap=2;mgrPzTeken()`)}${kn('Cancel',`MGR_PZ_VRAAG=null;mgrPzTeken()`)}</div>`;
+  const keuzes=[10,15,20,30].filter(m=>m<=min);
+  return `<div data-mcr-blijf style="${doos}">
+    <div style="font-size:14.5px;font-weight:700;color:#1A1917">How long was ${vn} away?</div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:9px;align-items:center">
+      ${keuzes.map(m=>`<div class="mcr-chip" style="cursor:pointer;padding:10px 14px;font-size:13.5px;border:1px solid ${V.min===m?'#1A1917':'#E6E4DE'};background:${V.min===m?'#1A1917':'#fff'};color:${V.min===m?'#fff':'#1A1917'}" onclick="MGR_PZ_VRAAG.min=${m};MGR_PZ_VRAAG.anders='';mgrPzTeken()">${m} min</div>`).join('')}
+      <input class="mcr-veld" type="number" inputmode="numeric" min="0" max="${min}" placeholder="Other" value="${veiligTekst(V.anders)}" style="width:92px;padding:9px 10px;font-size:14px"
+        oninput="MGR_PZ_VRAAG.anders=this.value;if(MGR_PZ_VRAAG.min!=null){MGR_PZ_VRAAG.min=null;this.parentNode.querySelectorAll('.mcr-chip').forEach(c=>{c.style.background='#fff';c.style.color='#1A1917';c.style.borderColor='#E6E4DE';});}"></div>
+    <label class="mcr-label" style="margin-top:10px">Reason</label>
+    <input class="mcr-veld" maxlength="120" value="${veiligTekst(V.reden)}" oninput="MGR_PZ_VRAAG.reden=this.value">
+    <div id="mgrPzFout" style="font-size:12.5px;color:#B4472B;margin-top:6px;min-height:2px"></div>
+    ${kn('Save',`mgrPzStopMet('${u}')`,true)}${kn('Cancel',`MGR_PZ_VRAAG=null;mgrPzTeken()`)}</div>`;
+}
+function mgrPzEditOpen(id,uren){
+  const z=(MGR_PZ&&MGR_PZ.uren&&MGR_PZ.uren[uren])||{}, b=(z.lijst||[]).find(x=>x.id===id);
+  MGR_PZ_EDIT={id,uren,min:b?String(Number(b.min)||0):'',reden:''}; mgrPzTeken();
+}
+function mgrPzEditHtml(z){
+  const E=MGR_PZ_EDIT, b=(z.lijst||[]).find(x=>x.id===E.id); if(!b)return '';
+  return `<div data-mcr-blijf style="background:#FAF9F6;border:1px solid #EFEDE7;border-radius:12px;padding:12px;margin-top:9px">
+    <div style="font-size:13.5px;font-weight:700;color:#1A1917">Change this break</div>
+    <div style="font-size:12.5px;color:#6B6A66;margin-top:2px">${veiligTekst(mgrPzRegel(b))}</div>
+    <div style="display:flex;gap:8px;margin-top:9px;align-items:flex-end;flex-wrap:wrap">
+      <div><label class="mcr-label">Minutes</label>
+        <input class="mcr-veld" type="number" inputmode="numeric" min="0" max="240" value="${veiligTekst(E.min)}" style="width:86px;padding:8px 10px;font-size:14px" oninput="MGR_PZ_EDIT.min=this.value"></div>
+      <div style="flex:1;min-width:150px"><label class="mcr-label">Reason</label>
+        <input class="mcr-veld" maxlength="120" placeholder="Why are you changing it?" value="${veiligTekst(E.reden)}" style="padding:8px 10px;font-size:14px" oninput="MGR_PZ_EDIT.reden=this.value"></div></div>
+    <div style="font-size:12px;color:#6B6A66;margin-top:6px">Fill in 0 to remove this break.</div>
+    <div id="mgrPzEditFout" style="font-size:12.5px;color:#B4472B;margin-top:4px;min-height:2px"></div>
+    <div style="display:flex;gap:6px;margin-top:8px">${mgrKn('Save','mgrPzEditSave()',true)}${mgrKn('Cancel','MGR_PZ_EDIT=null;mgrPzTeken()')}</div></div>`;
+}
+// Eén plek voor alle pauze-acties: niet dubbel, daarna de verse stand tekenen.
+async function mgrPzDoe(fn,undo){
+  if(MGR_PZ_BEZIG)return false; MGR_PZ_BEZIG=true; mgrPzUndoWeg();
+  try{
+    const r=await fn(); if(r&&r.error)throw r.error;
+    await mgrPzLaden(); mgrPzTeken();
+    if(undo)mgrPzUndoToon(undo(r&&r.data));
+    return true;
+  }catch(e){
+    alert(mcrFout(e));
+    try{ await mgrPzLaden(); mgrPzTeken(); }catch(_){}
+    return false;
+  }finally{ MGR_PZ_BEZIG=false; }
+}
+function mgrPzStart(uren){ return mgrPzDoe(()=>sb.rpc('mgr_pauze_start',{p_uren:uren}), id=>({id,wat:'start',tekst:'Break started for '+mgrPzNaam(uren)})); }
+function mgrPzPlus(uren){ return mgrPzDoe(()=>sb.rpc('mgr_pauze_plus15',{p_uren:uren}), id=>({id,wat:'plus',tekst:'+15 min added for '+mgrPzNaam(uren)})); }
+function mgrPzBack(uren){
+  const z=(MGR_PZ&&MGR_PZ.uren&&MGR_PZ.uren[uren])||{};
+  if(z.lopend&&mgrPzMin(z.lopend.sinds)>=(Number(MGR_PZ.herinnering)||20)){
+    MGR_PZ_VRAAG={uren,stap:1,min:null,anders:'',reden:'Forgot to tap Back'}; mgrPzTeken(); return;
+  }
+  return mgrPzStop(uren);
+}
+function mgrPzStop(uren){
+  MGR_PZ_VRAAG=null;
+  return mgrPzDoe(()=>sb.rpc('mgr_pauze_stop',{p_uren:uren}),
+    d=>({id:d&&d.id,wat:'stop',tekst:mgrPzNaam(uren)+' is back'+(d&&d.minuten!=null?', '+d.minuten+' min':'')}));
+}
+async function mgrPzStopMet(uren){
+  const V=MGR_PZ_VRAAG; if(!V)return;
+  const m=V.min!=null?V.min:parseInt(String(V.anders).trim(),10);
+  const f=document.getElementById('mgrPzFout');
+  if(!Number.isFinite(m)||m<0){ if(f)f.textContent='Pick how long the break was.'; return; }
+  const reden=String(V.reden||'').trim()||'Forgot to tap Back';
+  const ok=await mgrPzDoe(()=>sb.rpc('mgr_pauze_stop',{p_uren:uren,p_minuten:m,p_reden:reden}));
+  if(ok){ MGR_PZ_VRAAG=null; mgrPzTeken(); toast(mgrPzNaam(uren)+"'s break set to "+m+' min'); }
+}
+async function mgrPzEditSave(){
+  const E=MGR_PZ_EDIT; if(!E)return;
+  const f=document.getElementById('mgrPzEditFout');
+  const m=parseInt(String(E.min).trim(),10), reden=String(E.reden||'').trim();
+  if(!Number.isFinite(m)||m<0||m>240){ if(f)f.textContent='Fill in the minutes (0 to 240).'; return; }
+  if(!reden){ if(f)f.textContent='Give a short reason.'; return; }
+  const ok=await mgrPzDoe(()=>sb.rpc('mgr_pauze_aanpassen',{p_id:E.id,p_minuten:m,p_reden:reden}));
+  if(ok){ MGR_PZ_EDIT=null; mgrPzTeken(); toast(m===0?'Break removed':'Break changed'); }
+}
+function mgrPzUndoToon(u){
+  mgrPzUndoWeg(); if(!u||!u.id)return;
+  const d=document.createElement('div'); d.id='mgrPzUndo';
+  d.style.cssText='position:fixed;left:12px;right:12px;bottom:calc(86px + env(safe-area-inset-bottom));z-index:600;background:#1A1917;color:#fff;border-radius:12px;padding:12px 14px;display:flex;justify-content:space-between;align-items:center;gap:12px;font-family:var(--font);font-size:13.5px;box-shadow:0 6px 20px rgba(0,0,0,.25);max-width:520px;margin:0 auto';
+  const t=document.createElement('span'); t.textContent=u.tekst;
+  const b=document.createElement('button'); b.textContent='Undo';
+  b.style.cssText='background:none;border:none;color:#F7C873;font-weight:700;font-size:14.5px;font-family:var(--font);cursor:pointer;padding:6px 8px';
+  b.onclick=()=>{ mgrPzUndoWeg(); mgrPzDoe(()=>sb.rpc('mgr_pauze_ongedaan',{p_id:u.id,p_wat:u.wat})); };
+  d.appendChild(t); d.appendChild(b); (document.getElementById('mcrApp')||document.body).appendChild(d);
+  MGR_PZ_UNDO_T=setTimeout(mgrPzUndoWeg,5000);
+}
+function mgrPzUndoWeg(){ clearTimeout(MGR_PZ_UNDO_T); const d=document.getElementById('mgrPzUndo'); if(d)d.remove(); }
+// Balk boven elk managerscherm zolang er iemand op pauze is (niet op Rota
+// zelf: daar staat het al bovenaan). Tikken gaat naar Today.
+function mgrPzBalk(){
+  const b=document.getElementById('mgrPzBalk'); if(!b)return;
+  const L=[];
+  if(typeof MCR_MGR!=='undefined'&&MCR_MGR&&mgrPzAan())
+    for(const k of (MGR_NU&&MGR_NU.kramen)||[])for(const p of k.mensen||[]){
+      const z=MGR_PZ.uren&&MGR_PZ.uren[p.uren_id]; if(z&&z.lopend)L.push([String(p.naam||'').split(' ')[0],z.lopend.sinds]);
+    }
+  if(!L.length||(MCR_TAB==='rota'&&!MGR_DAG)){ b.style.display='none'; return; }
+  b.textContent=(L.length===1?L[0][0]+' is on break, '+mgrPzDuur(mgrPzMin(L[0][1])):L.length+' people are on break')+'  ›';
+  b.style.display='block';
+}
+function mgrPzTikAan(){
+  if(MGR_PZ_TIK)return;
+  MGR_PZ_TIK=setInterval(()=>{
+    if(typeof MCR_MGR==='undefined'||!MCR_MGR||document.hidden||!mcrZichtbaar())return;
+    document.querySelectorAll('[data-pz-sinds]').forEach(e=>{ e.textContent=mgrPzDuur(mgrPzMin(e.dataset.pzSinds)); });
+    mgrPzBalk();
+    // Buiten Rota: zolang er iemand op pauze is af en toe opnieuw ophalen.
+    const bezig=mgrPzAan()&&Object.values(MGR_PZ.uren||{}).some(z=>z&&z.lopend);
+    if(bezig&&MCR_TAB!=='rota'&&Date.now()-MGR_PZ_POLL>60000&&!MGR_PZ_BEZIG){ MGR_PZ_POLL=Date.now(); mgrPzLaden(); }
+  },15000);
 }
 async function mgrRotaStil(forceer){
   if(MCR_TAB!=='rota'||MGR_DAG||MGR_STIL_BEZIG)return;
@@ -13628,7 +13868,7 @@ async function mcrSluitDag(){
       +`<div style="text-align:center">${mgrKn('All hours this week ›',"mcrGa('stall')")}</div>`;
     return;
   }
-  const[{data,error}]=await Promise.all([sb.rpc('mgr_afsluiting',{p_kraam:MGR_CL.kraam,p_datum:MGR_CL.datum}),mgrVrStatusLaden(),mgrVrDagLaden()]);
+  const[{data,error}]=await Promise.all([sb.rpc('mgr_afsluiting',{p_kraam:MGR_CL.kraam,p_datum:MGR_CL.datum}),mgrVrStatusLaden(),mgrVrDagLaden(),mgrClPzLaden()]);
   if(error)throw error;
   MGR_CL_D=data||{};
   mgrClTeken();
@@ -13659,6 +13899,21 @@ function mgrClStappen(){
   }).join('')}</div>`;
 }
 
+// De losse pauzes van de dag (door de kraammanager gestart of toegevoegd).
+let MGR_CL_PZ={};
+async function mgrClPzLaden(){
+  MGR_CL_PZ={}; if(!MGR_CL.datum)return;
+  try{ const{data,error}=await sb.rpc('mcr_pauzes_lijst',{p_van:MGR_CL.datum,p_tot:MGR_CL.datum}); if(error)return;
+    (data||[]).forEach(r=>{ MGR_CL_PZ[r.uren_id]=r.pauzes; }); }catch(e){ console.warn(e); }
+}
+function mgrClPzHtml(p){
+  const z=p.uren_id&&MGR_CL_PZ[p.uren_id]; if(!z)return '';
+  const l=z.lijst||[]; if(!l.length&&!z.lopend)return '';
+  const t=l.map(b=>veiligTekst(mgrPzRegel(b)));
+  if(z.lopend)t.push('<span style="color:#B45309">on break since '+veiligTekst(mgrKlok(z.lopend.sinds))+'</span>');
+  const hand=p.uit&&Number(z.som)!==(Number(p.pauze)||0);
+  return `<div style="font-size:12px;color:#6B6A66;margin-top:2px;line-height:1.5">Breaks: ${t.join(' &middot; ')}${hand?` &middot; <span style="color:#B45309">total set to ${Number(p.pauze)||0} min by hand</span>`:''}</div>`;
+}
 function mgrClPersoon(p){
   const id=veiligTekst(p.id);
   const klaar=p.controle&&!MGR_CL.wijzig[p.id];
@@ -13670,6 +13925,7 @@ function mgrClPersoon(p){
     <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
       <span style="font-size:14px;font-weight:600">${veiligTekst(p.naam)}</span>${chip}</div>
     <div style="font-size:12.5px;color:#6B6A66;margin-top:2px;font-variant-numeric:tabular-nums">${tijd}${klok?' &middot; '+klok:''}</div>
+    ${mgrClPzHtml(p)}
     ${p.in_door?`<div style="font-size:11.5px;color:#8A8984;margin-top:1px">Entered by ${veiligTekst(p.in_door)}, not clocked in by themselves</div>`:''}`;
   const editor=()=>`<div style="display:flex;gap:6px;margin-top:8px;align-items:flex-end;flex-wrap:wrap">
       ${p.in?`<div><label class="mcr-label">Started at</label>
@@ -13819,6 +14075,7 @@ function mgrClTeken(){
 async function mgrClHerlaad(){
   const{data,error}=await sb.rpc('mgr_afsluiting',{p_kraam:MGR_CL.kraam,p_datum:MGR_CL.datum});
   if(error)throw error;
+  await mgrClPzLaden();
   MGR_CL_D=data||{}; mgrClTeken();
 }
 async function mgrClZet(gid,uitkomst){
