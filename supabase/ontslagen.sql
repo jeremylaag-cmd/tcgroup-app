@@ -267,8 +267,8 @@ select public._fn_vervang('public.mcr_factuur_maken(uuid)'::regprocedure,
        or (v_g.ontslagen_op is not null and p_ronde <> public.mcr_slotronde_id(v_g.vestiging))) then$n$, false);
 
 -- Voor de persoon zelf: wanneer de verzamelfactuur klaar is en wat erop komt.
-drop function if exists public.mcr_mijn_ontslag();
-create function public.mcr_mijn_ontslag()
+-- (De eerste versie mcr_mijn_ontslag() blijft bestaan; de app gebruikt deze.)
+create or replace function public.mcr_mijn_ontslag_info()
 returns table(ontslagen boolean, slot_ronde_id uuid, slot_nummer integer, slot_betaaldatum date,
               klaar_op timestamp, klaar boolean, uren numeric, bedrag numeric, uren_wachtend numeric, factuur_id uuid)
 language sql stable security definer set search_path = public as $$
@@ -292,5 +292,5 @@ language sql stable security definer set search_path = public as $$
                         where b.vestiging = g.vestiging order by b.nummer desc limit 1) s on true
    where g.id = public.huidige_gebruiker()
 $$;
-revoke all on function public.mcr_mijn_ontslag() from public, anon;
-grant execute on function public.mcr_mijn_ontslag() to authenticated;
+revoke all on function public.mcr_mijn_ontslag_info() from public, anon;
+grant execute on function public.mcr_mijn_ontslag_info() to authenticated;
