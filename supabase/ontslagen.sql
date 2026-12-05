@@ -183,3 +183,114 @@ revoke all on function public.mcr_ontslaan(uuid, text), public.mcr_ontslag_terug
   public.mcr_ontslagen(), public.mcr_mijn_ontslag(), public.mcr_ontslagen_bewaken() from public, anon;
 grant execute on function public.mcr_ontslaan(uuid, text), public.mcr_ontslag_terug(uuid),
   public.mcr_ontslagen(), public.mcr_mijn_ontslag() to authenticated;
+
+-- ════════════════════════════════════════════════════════════════════
+-- Ombouw (5 december 2026, later op de dag): één verzamelfactuur
+-- ════════════════════════════════════════════════════════════════════
+-- Bram: "Bouw het maar om. Ik wil dat zij haar profiel kan zien. En een berichtje: je
+-- factuur kun je vanaf 3 januari 15:00 downloaden en deze wordt de 4e betaald. Deze
+-- factuur is dus een verzamelfactuur van al haar openstaande uren."
+--
+--  * Een ontslagen persoon kan geen factuur meer per ronde maken. In de slotronde maakt
+--    hij één factuur met alle uren die nog op geen factuur staan, vanaf de dag voor de
+--    betaaldatum van de slotronde om 15:00.
+--  * In het betaalscherm tellen die uren mee in de slotronde (niet meer in de ronde van
+--    de datum), zodat bruto, boetes, borg en vastzetten daar kloppen met de factuur.
+--  * Een factuur die al gemaakt was voor het ontslag blijft bij zijn eigen ronde.
+
+create or replace function public.mcr_slotronde_id(p_vestiging text)
+returns uuid language sql stable security definer set search_path = public as $$
+  select b.id from public.betaalrondes b where b.vestiging = p_vestiging order by b.nummer desc limit 1
+$$;
+
+-- Telt dit uur mee in de slotronde? Ja als de persoon ontslagen is en het uur nog op
+-- geen factuur staat (of al op de verzamelfactuur van de slotronde).
+create or replace function public.mcr_ontslag_naar_slot(p_gebruiker uuid, p_factuur uuid)
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (
+    select 1 from public.gebruikers g
+     where g.id = p_gebruiker and g.ontslagen_op is not null
+       and (p_factuur is null
+            or exists (select 1 from public.facturen f
+                        where f.id = p_factuur and f.ronde_id = public.mcr_slotronde_id(g.vestiging))))
+$$;
+revoke all on function public.mcr_slotronde_id(text), public.mcr_ontslag_naar_slot(uuid, uuid) from public, anon;
+grant execute on function public.mcr_slotronde_id(text), public.mcr_ontslag_naar_slot(uuid, uuid) to authenticated, app_rpc;
+
+-- Betaalscherm: de uren van een ontslagen persoon naar de slotronde.
+do $$
+declare v text := pg_get_functiondef('public.mcr_ronde_uitbetaling(uuid)'::regprocedure); n text;
+begin
+  n := regexp_replace(v,
+    'from b\s+join public\.klussen kl on kl\.datum between b\.periode_van and b\.periode_tot\s+and kl\.kraam_id is not null and kl\.vestiging = b\.vestiging\s+join public\.urenregistraties ur on ur\.klus_id = kl\.id\s+group by ur\.gebruiker_id\s+\), vast as \(',
+    $n$from (
+        select ur0.* from b
+          join public.klussen kl on kl.datum between b.periode_van and b.periode_tot
+                                and kl.kraam_id is not null and kl.vestiging = b.vestiging
+          join public.urenregistraties ur0 on ur0.klus_id = kl.id
+         where not public.mcr_ontslag_naar_slot(ur0.gebruiker_id, ur0.factuur_id)
+        union all
+        select ur0.* from b
+          join public.klussen kl on kl.datum <= b.periode_tot
+                                and kl.kraam_id is not null and kl.vestiging = b.vestiging
+          join public.urenregistraties ur0 on ur0.klus_id = kl.id
+          join public.gebruikers og on og.id = ur0.gebruiker_id and og.ontslagen_op is not null
+         where b.id = public.mcr_slotronde_id(b.vestiging)
+           and public.mcr_ontslag_naar_slot(ur0.gebruiker_id, ur0.factuur_id)
+      ) ur
+     group by ur.gebruiker_id
+  ), vast as ($n$);
+  if n = v then raise exception 'mcr_ronde_uitbetaling: tekst niet gevonden'; end if;
+  execute n;
+end $$;
+
+-- Factuur maken: ontslagen = alleen de verzamelfactuur in de slotronde, vanaf de dag
+-- voor de betaaldatum 15:00.
+select public._fn_vervang('public.mcr_factuur_maken(uuid)'::regprocedure,
+  $o$  if v_b.periode_tot >= (now() at time zone public.mijn_tijdzone())::date then$o$,
+  $n$  if v_g.ontslagen_op is not null
+     and not exists (select 1 from public.facturen f0 where f0.gebruiker_id = v_uid and f0.ronde_id = p_ronde) then
+    if p_ronde <> public.mcr_slotronde_id(v_g.vestiging)
+       or (v_b.betaaldatum - 1) + time '15:00' > (now() at time zone public.mijn_tijdzone()) then
+      raise exception 'Your invoice will be ready on %.',
+        to_char(((select r.betaaldatum from public.betaalrondes r where r.id = public.mcr_slotronde_id(v_g.vestiging)) - 1) + time '15:00',
+                'FMDD FMMonth "at" HH24:MI') using errcode='P0002';
+    end if;
+  elsif v_b.periode_tot >= (now() at time zone public.mijn_tijdzone())::date then$n$, false);
+select public._fn_vervang('public.mcr_factuur_maken(uuid)'::regprocedure,
+  $o$  if greatest((v_b.periode_tot + 1)::timestamp, (v_b.betaaldatum - 1) + time '15:00') > (now() at time zone public.mijn_tijdzone())$o$,
+  $n$  if v_g.ontslagen_op is null and greatest((v_b.periode_tot + 1)::timestamp, (v_b.betaaldatum - 1) + time '15:00') > (now() at time zone public.mijn_tijdzone())$n$, false);
+-- Een factuur van voor het ontslag blijft zoals hij is (niet opnieuw vullen met andere uren).
+select public._fn_vervang('public.mcr_factuur_maken(uuid)'::regprocedure,
+  $o$  if v_f.id is not null and v_f.ontvangen_op is not null then$o$,
+  $n$  if v_f.id is not null and (v_f.ontvangen_op is not null
+       or (v_g.ontslagen_op is not null and p_ronde <> public.mcr_slotronde_id(v_g.vestiging))) then$n$, false);
+
+-- Voor de persoon zelf: wanneer de verzamelfactuur klaar is en wat erop komt.
+drop function if exists public.mcr_mijn_ontslag();
+create function public.mcr_mijn_ontslag()
+returns table(ontslagen boolean, slot_ronde_id uuid, slot_nummer integer, slot_betaaldatum date,
+              klaar_op timestamp, klaar boolean, uren numeric, bedrag numeric, uren_wachtend numeric, factuur_id uuid)
+language sql stable security definer set search_path = public as $$
+  select g.ontslagen_op is not null, s.id, s.nummer, s.betaaldatum,
+         (s.betaaldatum - 1) + time '15:00',
+         (s.betaaldatum - 1) + time '15:00' <= (now() at time zone public.mijn_tijdzone()),
+         coalesce((select round(sum(u.totaal_minuten)::numeric/60,2) from public.urenregistraties u
+                     join public.klussen kl on kl.id = u.klus_id
+                    where u.gebruiker_id = g.id and u.status = 'goedgekeurd' and kl.kraam_id is not null
+                      and public.mcr_ontslag_naar_slot(g.id, u.factuur_id)),0),
+         coalesce((select round(sum(u.totaal_minuten)::numeric/60*coalesce(g.uurloon,0),2) from public.urenregistraties u
+                     join public.klussen kl on kl.id = u.klus_id
+                    where u.gebruiker_id = g.id and u.status = 'goedgekeurd' and kl.kraam_id is not null
+                      and public.mcr_ontslag_naar_slot(g.id, u.factuur_id)),0),
+         coalesce((select round(sum(coalesce(u.totaal_minuten,0))::numeric/60,2) from public.urenregistraties u
+                     join public.klussen kl on kl.id = u.klus_id
+                    where u.gebruiker_id = g.id and u.status in ('lopend','wacht') and kl.kraam_id is not null),0),
+         (select f.id from public.facturen f where f.gebruiker_id = g.id and f.ronde_id = s.id)
+    from public.gebruikers g
+    left join lateral (select b.id, b.nummer, b.betaaldatum from public.betaalrondes b
+                        where b.vestiging = g.vestiging order by b.nummer desc limit 1) s on true
+   where g.id = public.huidige_gebruiker()
+$$;
+revoke all on function public.mcr_mijn_ontslag() from public, anon;
+grant execute on function public.mcr_mijn_ontslag() to authenticated;

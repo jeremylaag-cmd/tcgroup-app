@@ -8349,8 +8349,8 @@ async function mbRondeDetail(id){
     const ontslHier=[...new Set(m.filter(ontsl).concat(oud.filter(ontsl)).map(r=>r.naam))];
     if(ontslHier.length){
       const sl=Object.values(MB_ONTSLAGEN)[0]||{};
-      meld.push(slot?`<b>Slotronde.</b> Ontslagen: ${ontslHier.map(veiligTekst).join(', ')}. Wat van hen nog openstaat staat hieronder bij <i>Nog niet betaald uit eerdere rondes</i> en gaat nu mee.`
-        :`<b>Ontslagen: ${ontslHier.map(veiligTekst).join(', ')}.</b> Zij worden pas in de slotronde betaald (ronde ${veiligTekst(sl.slot_nummer||'')}, ${veiligTekst(mbDatum(sl.slot_betaaldatum))}) en staan in deze ronde niet in het bankbestand${wachtHier.length?': '+veiligTekst(mbPond(wachtHier.reduce((a,r)=>a+Number(r.netto||0),0)))+' blijft staan':''}.`);
+      meld.push(slot?`<b>Slotronde.</b> Ontslagen: ${ontslHier.map(veiligTekst).join(', ')}. Hun verzamelfactuur met alle openstaande uren staat in deze ronde. Een factuur van v\u00f3\u00f3r het ontslag staat bij <i>Nog niet betaald uit eerdere rondes</i>.`
+        :`<b>Ontslagen: ${ontslHier.map(veiligTekst).join(', ')}.</b> Een factuur van v\u00f3\u00f3r het ontslag wordt pas in de slotronde betaald (ronde ${veiligTekst(sl.slot_nummer||'')}, ${veiligTekst(mbDatum(sl.slot_betaaldatum))}) en staat in deze ronde niet in het bankbestand${wachtHier.length?': '+veiligTekst(mbPond(wachtHier.reduce((a,r)=>a+Number(r.netto||0),0)))+' blijft staan':''}.`);
     }
     if(!R.afgelopen)meld.push('Deze ronde loopt nog: de bedragen kunnen nog veranderen.');
     if(open)meld.push(`<b>${open} ${open===1?'registratie staat':'registraties staan'} nog open</b> (te accorderen of bij Uitgezocht). Die tellen hier nog niet mee; vastzetten kan pas als ze zijn afgehandeld.`);
@@ -10504,7 +10504,7 @@ function mbPersoonRij(m){
             'minder dan verwacht':['#B45309','#FEF6E7'],'niet meer':['#B4472B','#FBEDE9']}[m.beoordeling]||['#6B6A66','#F3F2EE'];
   const extra=[];
   if(m.kraammanager)extra.push('kraammanager'+(m.manager_kraam?' '+m.manager_kraam:''));
-  const ontsl=m.ontslagen?`<div style="margin-top:3px">${mbChip('ontslagen '+mbKort(String(m.ontslagen.ontslagen_op).slice(0,10))+' \u00b7 betalen in slotronde','#9A2B1C','#FBE9E5')}${m.ontslagen.reden?` <span class="notr" style="font-size:11px;color:var(--muted)">&ldquo;${veiligTekst(m.ontslagen.reden)}&rdquo;</span>`:''}</div>`:'';
+  const ontsl=m.ontslagen?`<div style="margin-top:3px">${mbChip('ontslagen '+mbKort(String(m.ontslagen.ontslagen_op).slice(0,10))+' \u00b7 verzamelfactuur in slotronde','#9A2B1C','#FBE9E5')}${m.ontslagen.reden?` <span class="notr" style="font-size:11px;color:var(--muted)">&ldquo;${veiligTekst(m.ontslagen.reden)}&rdquo;</span>`:''}</div>`:'';
   if(m.alleen)extra.push('alleen beschikbaarheid');
   if(m.eigen_opmerking)extra.push(m.eigen_opmerking);
   if(!m.iban)extra.push('geen bankrekening');
@@ -10551,7 +10551,8 @@ async function mbOntslaan(id){
   const reden=prompt(`${naam} ontslaan?\n\n`
     +`\u2022 Gaat direct van alle shifts vanaf vandaag af. Is ${naam.split(' ')[0]} nu ingeklokt, dan wordt er nu uitgeklokt.\n`
     +`\u2022 Kan in de app alleen nog bij facturen en het eigen profiel.\n`
-    +`\u2022 Wat nog openstaat betaal je in de slotronde van de markt, niet eerder.\n\n`
+    +`\u2022 Geen facturen per ronde meer: er komt \u00e9\u00e9n verzamelfactuur met alle openstaande uren, te downloaden vanaf de dag voor de slotbetaling om 15:00.\n`
+    +`\u2022 Die betaal je in de slotronde van de markt, niet eerder.\n\n`
     +`Reden (alleen voor jou zichtbaar, mag leeg):`,'');
   if(reden===null)return;
   try{
@@ -10560,7 +10561,7 @@ async function mbOntslaan(id){
     const r=(data&&data[0])||{};
     alert(`${r.naam||naam} staat op ontslagen.\n\n`
       +`${r.shifts_weg||0} ${r.shifts_weg===1?'shift is':'shifts zijn'} vrijgekomen${r.uitgeklokt?', en er is nu uitgeklokt (die uren staan bij Te accorderen)':''}.\n`
-      +`Betaling in de slotronde: ronde ${r.slot_nummer}, ${mbDatum(r.slot_betaaldatum)}.`);
+      +`Verzamelfactuur te downloaden vanaf ${mbDatum((d=>{const x=new Date(d+'T12:00:00');x.setDate(x.getDate()-1);return x.toISOString().slice(0,10);})(r.slot_betaaldatum))} 15:00. Betaling in de slotronde: ronde ${r.slot_nummer}, ${mbDatum(r.slot_betaaldatum)}.`);
   }catch(e){ alert(mbFout(e)); return; }
   mbNaar('mensen');
 }
@@ -11495,7 +11496,7 @@ let MCR_WACHT=false;
 // Ontslagen: de app is alleen nog open voor facturen en het eigen profiel.
 let MCR_ONTSLAGEN=null;
 async function mcrOntslagLaden(){
-  try{ const{data,error}=await sb.rpc('mcr_mijn_ontslag'); if(error)throw error;
+  try{ const{data,error}=await sb.rpc('mcr_mijn_ontslag_info'); if(error)throw error;
     const r=(data&&data[0])||{}; MCR_ONTSLAGEN=r.ontslagen?r:null; }
   catch(e){ console.warn('Status ophalen mislukt:',e); }
 }
@@ -12780,14 +12781,33 @@ async function mcrFacturen(){
   const gemaakt=rondes.filter(r=>r.factuur_id);
   const komt=rondes.filter(r=>!r.afgelopen);
   let uit='';
-  const O=MCR_ONTSLAGEN, betaalOp=r=>O&&O.slot_betaaldatum?O.slot_betaaldatum:r.betaaldatum;
-  if(O)uit+=`<div class="mcr-kaart" style="border-left:4px solid #B45309">
+  // Ontslagen: geen facturen per ronde meer, maar één verzamelfactuur in de slotronde.
+  const O=MCR_ONTSLAGEN, betaalOp=r=>r.betaaldatum;
+  if(O){
+    const kl=String(O.klaar_op||''), klDag=kl.slice(0,10), klTijd=kl.slice(11,16)||'15:00';
+    const slotF=rondes.find(r=>r.ronde_id===O.slot_ronde_id&&r.factuur_id);
+    uit+=`<div class="mcr-kaart" style="border-left:4px solid #B45309">
       <div style="font-size:14.5px;font-weight:700;color:#1A1917">You no longer work at this market</div>
-      <div style="font-size:13px;color:#6B6A66;line-height:1.6;margin-top:5px">You have been taken off all shifts. Your account stays open for your invoices and your details.
-        ${O.slot_betaaldatum?`Everything that is still open is paid in the <b style="color:#1A1917">final payment round, on ${veiligTekst(mcrDatum(O.slot_betaaldatum))}</b>.`:''}
-        Download your invoice for each period below, as usual.</div></div>`;
+      <div style="font-size:13.5px;color:#1A1917;line-height:1.6;margin-top:6px">Your invoice can be downloaded from <b>${veiligTekst(mcrDatum(klDag))} at ${veiligTekst(klTijd)}</b> and will be paid on <b>${veiligTekst(mcrDatum(O.slot_betaaldatum))}</b>.</div>
+      <div style="font-size:12.5px;color:#6B6A66;line-height:1.6;margin-top:5px">It is one invoice for all your outstanding hours. You have been taken off all shifts; your account stays open for this invoice and your details.</div></div>`;
+    if(!slotF){
+      uit+=`<div class="mcr-kaart"${O.klaar&&Number(O.uren)>0?' style="border:1.5px solid #0F7A52"':''}>
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:9px">
+          ${O.klaar&&Number(O.uren)>0?mcrChip('Ready','#0F7A52','#ECFDF3'):mcrChip('From '+mcrDatum(klDag)+' '+klTijd,'#6B6A66','#F3F2EE')}
+          <span style="font-size:11.5px;color:#6B6A66">Payment ${veiligTekst(mcrDatum(O.slot_betaaldatum))}</span></div>
+        <div style="font-size:15.5px;font-weight:700;color:#1A1917">All outstanding hours</div>
+        <div style="display:flex;align-items:baseline;justify-content:space-between;padding-top:12px;margin-top:10px;border-top:1px solid #E6E4DE">
+          <span style="font-size:12px;color:#6B6A66">${veiligTekst(Number(O.uren||0).toFixed(2))} hours approved</span>
+          <span style="font-size:23px;font-weight:700;color:#1A1917;letter-spacing:-.5px">${veiligTekst(mcrGeld(O.bedrag))}</span></div>
+        ${O.klaar&&Number(O.uren)>0?`<button class="mcr-knop" style="margin-top:13px" onclick="mcrFactuurMaken('${veiligJs(O.slot_ronde_id)}')">Download as PDF</button>
+          <div style="font-size:12px;color:#6B6A66;line-height:1.55;text-align:center;margin-top:10px">Then email it yourself to <b style="color:#1A1917" id="mcrFactuurMail">&hellip;</b></div>`:''}
+        ${Number(O.uren_wachtend)>0?`<div style="background:#FEF6E7;border:1px solid #F3D9A4;border-radius:11px;padding:11px 13px;margin-top:12px;font-size:12.5px;color:#8A5307;line-height:1.55"><b>${veiligTekst(Number(O.uren_wachtend).toFixed(2))} hours are still waiting for approval.</b> Once approved they are added to this invoice.</div>`:''}
+        <div style="font-size:12px;color:#6B6A66;line-height:1.55;margin-top:10px">Fines and the uniform deposit are settled on the invoice, as written in the house rules.</div></div>`;
+    }
+  }
 
-  if(klaar.length){
+  if(O){ /* de gewone kaarten per ronde vervallen */ }
+  else if(klaar.length){
     const r=klaar[0];
     uit+=`<div class="mcr-kaart" style="border:1.5px solid #0F7A52">
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:9px">
@@ -12831,7 +12851,7 @@ async function mcrFacturen(){
     uit+='</div>';
   }
 
-  uit+=`<div class="mcr-kaart"><div style="font-size:12.5px;color:#6B6A66;line-height:1.6">
+  if(!O)uit+=`<div class="mcr-kaart"><div style="font-size:12.5px;color:#6B6A66;line-height:1.6">
     Your invoice covers one payment period. Hours that are approved late move to the next one by themselves.
   </div></div>`;
   m.innerHTML=uit;
