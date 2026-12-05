@@ -4410,7 +4410,7 @@ const CREW_NL={
 "Why didn't they clock in? (Bram sees this)":'Waarom niet ingeklokt? (Bram ziet dit)','Save hours':'Uren opslaan','Fill in when they started and finished.':'Vul in wanneer diegene begon en stopte.',
 'Say why they did not clock in.':'Zeg waarom diegene niet inklokte.','Hours added. Bram still approves them.':'Uren toegevoegd. Bram keurt ze nog goed.',
 'Say why you change the rating.':'Zeg waarom je het oordeel wijzigt.','Rating saved':'Oordeel opgeslagen','Check everyone first:':'Controleer eerst iedereen:',
-'Choose a rating for':'Kies een oordeel voor','Answer all three.':'Beantwoord alle drie.','Answer both: cleaning list and gas.':'Beantwoord beide: schoonmaaklijst en gas.','Stock for tomorrow':'Voorraad voor morgen','Needed tomorrow':'Morgen nodig','No phone number in their profile':'Geen telefoonnummer in het profiel','Can wait':'Kan wachten','We run out without it':'Zonder dit zijn we op','Not needed tomorrow':'Morgen niet per se nodig',
+'Choose a rating for':'Kies een oordeel voor','Answer all three.':'Beantwoord alle drie.','Answer both: cleaning list and gas.':'Beantwoord beide: schoonmaaklijst en gas.','Stock for tomorrow':'Voorraad voor morgen','Needed tomorrow':'Morgen nodig','You no longer work at this market':'Je werkt niet meer op deze markt','No phone number in their profile':'Geen telefoonnummer in het profiel','Can wait':'Kan wachten','We run out without it':'Zonder dit zijn we op','Not needed tomorrow':'Morgen niet per se nodig',
 'Goes straight to Bram when you send it. First choose how urgent it is.':'Gaat direct naar Bram zodra je verstuurt. Kies eerst hoe dringend het is.','Send to Bram':'Naar Bram sturen','Send the change to Bram':'Wijziging naar Bram sturen',
 'cancel, keep what I sent':'annuleren, laat staan wat ik stuurde','Sent to Bram':'Verstuurd naar Bram','Stock sent to Bram.':'Voorraad naar Bram gestuurd.','Sent to Bram: nothing needed.':'Naar Bram gestuurd: niets nodig.',
 'Tap + for what you need, or choose Nothing needed.':'Tik op + voor wat je nodig hebt, of kies Niets nodig.','Choose at the top: needed tomorrow or can wait.':'Kies bovenaan: morgen nodig of kan wachten.',
@@ -8303,7 +8303,7 @@ async function mbRondeDetail(id){
   const el=document.getElementById('mbRondeDetail'); if(!el)return;
   el.innerHTML='<div class="mb-kaart" style="color:var(--muted)">Bezig&hellip;</div>';
   try{
-    const{data,error}=await sb.rpc('mcr_ronde_uitbetaling',{p_ronde:id});
+    const[{data,error}]=await Promise.all([sb.rpc('mcr_ronde_uitbetaling',{p_ronde:id}),mbOntslagenLaden()]);
     if(error)throw error;
     const m=MB_RONDE_RIJEN=(data||[]);
     const R=MB_RONDE_INFO||{};
@@ -8316,10 +8316,12 @@ async function mbRondeDetail(id){
     const oud=MB_RONDE_OUD=[]; oudR.forEach(o=>o.rijen.forEach(x=>{ if(Number(x.netto)>0&&!x.betaald_op)oud.push(Object.assign({ronde:o.r},x)); }));
     if(!m.length&&!oud.length){ el.innerHTML='<div class="mb-kaart">In deze periode heeft nog niemand in '+veiligTekst(marktNaam(dezeMarkt()))+' gewerkt.</div>'; return; }
     const som=k=>m.reduce((a,r)=>a+Number(r[k]||0),0);
-    const teBet=m.filter(r=>Number(r.netto)>0), isBet=teBet.filter(r=>r.betaald_op);
+    const slot=mbRondeIsSlot(), ontsl=r=>!!MB_ONTSLAGEN[r.gebruiker_id];
+    const wachtHier=m.filter(r=>mbRondeWacht(r)&&Number(r.netto)>0&&!r.betaald_op);
+    const teBet=m.filter(r=>Number(r.netto)>0&&(!mbRondeWacht(r)||r.betaald_op)), isBet=teBet.filter(r=>r.betaald_op);
     const nogHier=teBet.filter(r=>!r.betaald_op).reduce((a,r)=>a+Number(r.netto||0),0), nogOud=oud.reduce((a,r)=>a+Number(r.netto||0),0);
     // Doorgeschoven én factuur ontvangen: die gaan mee in deze betaling (Revolut-bestand).
-    const oudMee=oud.filter(x=>x.ontvangen_op), meeOud=oudMee.reduce((a,r)=>a+Number(r.netto||0),0);
+    const oudMee=oud.filter(x=>x.ontvangen_op&&!mbRondeWacht(x)), meeOud=oudMee.reduce((a,r)=>a+Number(r.netto||0),0);
     const vast=m.some(r=>r.vastgezet_op), open=m.reduce((a,r)=>a+Number(r.open_n||0),0);
     const minW=m.filter(mbRondeMinWaarschuwing), geenBank=m.filter(r=>Number(r.netto)>0&&(marktUK()?!(r.sort_code&&r.bank_account):!r.iban)),
       geenSiret=marktFR()?m.filter(r=>Number(r.netto)>0&&!siretGeldig(r.utr)):[];
@@ -8344,6 +8346,12 @@ async function mbRondeDetail(id){
         ${oud.length?`<div><div class="mb-groot" style="color:#B45309">${veiligTekst(mbPond(nogOud))}</div><div class="mb-klein">nog open uit eerdere rondes (${oud.length})${oudMee.length?' &middot; '+veiligTekst(mbPond(meeOud))+' gaat mee':''}</div></div>`:''}
       </div>`;
     const meld=[];
+    const ontslHier=[...new Set(m.filter(ontsl).concat(oud.filter(ontsl)).map(r=>r.naam))];
+    if(ontslHier.length){
+      const sl=Object.values(MB_ONTSLAGEN)[0]||{};
+      meld.push(slot?`<b>Slotronde.</b> Ontslagen: ${ontslHier.map(veiligTekst).join(', ')}. Wat van hen nog openstaat staat hieronder bij <i>Nog niet betaald uit eerdere rondes</i> en gaat nu mee.`
+        :`<b>Ontslagen: ${ontslHier.map(veiligTekst).join(', ')}.</b> Zij worden pas in de slotronde betaald (ronde ${veiligTekst(sl.slot_nummer||'')}, ${veiligTekst(mbDatum(sl.slot_betaaldatum))}) en staan in deze ronde niet in het bankbestand${wachtHier.length?': '+veiligTekst(mbPond(wachtHier.reduce((a,r)=>a+Number(r.netto||0),0)))+' blijft staan':''}.`);
+    }
     if(!R.afgelopen)meld.push('Deze ronde loopt nog: de bedragen kunnen nog veranderen.');
     if(open)meld.push(`<b>${open} ${open===1?'registratie staat':'registraties staan'} nog open</b> (te accorderen of bij Uitgezocht). Die tellen hier nog niet mee; vastzetten kan pas als ze zijn afgehandeld.`);
     if(geenBank.length)meld.push(`${marktUK()?'Geen sort code of rekeningnummer':'Geen IBAN'}: ${geenBank.map(r=>veiligTekst(r.naam)).join(', ')}.`);
@@ -8362,7 +8370,7 @@ async function mbRondeDetail(id){
       oud.forEach(x=>{
         const rn=veiligTekst(x.ronde.nummer);
         t+=`<div style="display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap;padding:9px 0;border-top:1px solid var(--border)">
-          <span style="flex:1 1 150px;min-width:0"><span style="font-size:13.5px;font-weight:600">${veiligTekst(x.naam)}</span>
+          <span style="flex:1 1 150px;min-width:0"><span style="font-size:13.5px;font-weight:600">${veiligTekst(x.naam)}</span>${ontsl(x)?' '+mbChip(slot?'ontslagen':'ontslagen \u00b7 wacht op slotronde','#9A2B1C','#FBE9E5'):''}
             <span style="display:block;font-size:11.5px;color:var(--muted)">ronde ${rn} &middot; ${veiligTekst(mbKort(x.ronde.periode_van))} &ndash; ${veiligTekst(mbKort(x.ronde.periode_tot))}${x.factuur_nummer?' &middot; '+veiligTekst(x.factuur_nummer):''}</span></span>
           <span style="font-size:13.5px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap;min-width:76px;text-align:right">${veiligTekst(mbPond(x.netto))}</span>
           ${x.factuur_id?`<span style="display:flex;align-items:center;gap:6px 14px;flex-wrap:wrap;flex:0 1 auto">
@@ -8397,6 +8405,7 @@ async function mbRondeDetail(id){
           <div style="min-width:140px"><div style="font-size:13.5px;font-weight:600">${veiligTekst(r.naam)}</div>
           ${Number(r.borg_nu)?`<div style="font-size:11px;color:var(--muted)">kleding: borg ${veiligTekst(mbPond(r.borg_nu))}${Number(r.borg_al)?', al ingehouden '+veiligTekst(mbPond(r.borg_al)):''}</div>`:''}
           ${Number(r.boetes_open)>Number(r.boetes)?`<div style="font-size:11px;color:#B45309">nog ${veiligTekst(mbPond(Number(r.boetes_open)-Number(r.boetes)))} boete open</div>`:''}
+          ${ontsl(r)?`<div style="font-size:11px;color:#9A2B1C;font-weight:600">ontslagen${slot?'':' &middot; betalen in de slotronde'}</div>`:''}
           ${w?`<div style="font-size:11px;color:#B4472B;font-weight:600">onder minimumloon na inhouding</div>`:''}</div></div></td>
         <td style="text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums">${veiligTekst(mbNum(r.uren,2))}</td>
         <td style="text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums">${r.tarief!=null?veiligTekst(mbPond(r.tarief)):'&mdash;'}</td>
@@ -8438,12 +8447,14 @@ async function mbOntvZet(id,vak){
   catch(e){ if(vak){ vak.disabled=false; vak.checked=!vak.checked; } alert(mbFout(e)); }
 }
 async function mbRondeAllesBetaald(knop){
-  const R=MB_RONDE_INFO||{}, lijst=(MB_RONDE_RIJEN||[]).filter(r=>r.factuur_id&&!r.betaald_op&&Number(r.netto)>0);
+  const R=MB_RONDE_INFO||{}, lijst=(MB_RONDE_RIJEN||[]).filter(r=>r.factuur_id&&!r.betaald_op&&Number(r.netto)>0&&!mbRondeWacht(r));
   if(!lijst.length)return;
-  const zonder=(MB_RONDE_RIJEN||[]).filter(r=>!r.factuur_id&&Number(r.netto)>0);
+  const wacht=(MB_RONDE_RIJEN||[]).filter(r=>mbRondeWacht(r)&&!r.betaald_op&&Number(r.netto)>0);
+  const zonder=(MB_RONDE_RIJEN||[]).filter(r=>!r.factuur_id&&Number(r.netto)>0&&!mbRondeWacht(r));
   const ok=await vraagBevestiging('Ronde '+(R.nummer||'')+': iedereen met een factuur op betaald?',
     `${lijst.length} ${lijst.length===1?'persoon':'mensen'}, samen <b>${veiligTekst(mbPond(lijst.reduce((a,r)=>a+Number(r.netto||0),0)))}</b>. Daarna kun je per persoon het vinkje weer weghalen.`
-    +(zonder.length?`<br><br>Blijft open (geen factuur): ${zonder.map(r=>veiligTekst(r.naam)).join(', ')}.`:''),'Ja, op betaald zetten');
+    +(zonder.length?`<br><br>Blijft open (geen factuur): ${zonder.map(r=>veiligTekst(r.naam)).join(', ')}.`:'')
+    +(wacht.length?`<br><br>Blijft open tot de slotronde (ontslagen): ${wacht.map(r=>veiligTekst(r.naam)).join(', ')}.`:''),'Ja, op betaald zetten');
   if(!ok)return;
   if(knop)knop.disabled=true;
   let fout=null;
@@ -8493,14 +8504,14 @@ async function mbBestandDelen(tekst,naam,mime){
 // formaat zo accepteert; anders de kolommen in de bankportal koppelen.
 function mbRondeCsv(soort){
   const R=MB_RONDE_INFO||{}, m=MB_RONDE_RIJEN||[];
-  if(!m.length){ alert('Er staat niemand in deze ronde.'); return; }
+  if(!m.length&&!(soort==='revolut'&&(MB_RONDE_OUD||[]).length)){ alert('Er staat niemand in deze ronde.'); return; }
   const ref=('TCG R'+(R.nummer||'')+' '+String(R.periode_tot||'').slice(5)).slice(0,18);
   // Revolut Business (Transfers > New > Bulk): eigen kolommen, de volledige naam (voor- en
   // achternaam) en land en valuta per regel. Alleen Britse rekeningen (sort code + nummer).
   if(soort==='revolut'){
     const q=v=>{ const s=String(v==null?'':v); return /[",\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s; };
     const rijen=[['Name','Recipient type','Account number','Sort code','Recipient bank country','Currency','Amount','Payment reference']];
-    const zonder=[], eenNaam=[], geenFactuur=[], nietOntv=[];
+    const zonder=[], eenNaam=[], geenFactuur=[], nietOntv=[], ontslWacht=[];
     // Alleen wie op 'ontvangen' staat gaat mee: Bram drukt daarop als hij de factuur binnen heeft.
     // Wie nog betaald moet worden: deze ronde plus wie uit een eerdere ronde is doorgeschoven.
     // Wie al op betaald staat gaat niet mee, en zonder factuur in de app ook niet.
@@ -8510,15 +8521,17 @@ function mbRondeCsv(soort){
     lijst.forEach(({r,ref})=>{
       const sc=String(r.sort_code||'').replace(/\D/g,''), ac=String(r.bank_account||'').replace(/\D/g,'');
       const naam=String(r.naam||'').replace(/\s+/g,' ').trim().slice(0,80);
+      if(mbRondeWacht(r)){ ontslWacht.push(r.naam); return; }
       if(!r.factuur_id){ geenFactuur.push(r.naam); return; }
       if(!r.ontvangen_op){ nietOntv.push(r.naam); return; }
       if(sc.length!==6||ac.length<6){ zonder.push(r.naam); return; }
       if(naam.split(' ').length<2){ eenNaam.push(r.naam); return; }
       rijen.push([naam,'INDIVIDUAL',ac.padStart(8,'0'),sc,'GB','GBP',Number(r.netto).toFixed(2),ref]);
     });
-    if(rijen.length<2){ alert('Er staat niemand op ontvangen die nog betaald moet worden. Druk eerst op "ontvangen" bij de facturen die je binnen hebt.'+(nietOntv.length?'\n\nFactuur gemaakt, nog niet op ontvangen: '+[...new Set(nietOntv)].join(', '):'')+(geenFactuur.length?'\n\nNog geen factuur: '+[...new Set(geenFactuur)].join(', '):'')); return; }
+    if(rijen.length<2){ alert('Er staat niemand op ontvangen die nog betaald moet worden. Druk eerst op "ontvangen" bij de facturen die je binnen hebt.'+(nietOntv.length?'\n\nFactuur gemaakt, nog niet op ontvangen: '+[...new Set(nietOntv)].join(', '):'')+(geenFactuur.length?'\n\nNog geen factuur: '+[...new Set(geenFactuur)].join(', '):'')+(ontslWacht.length?'\n\nOntslagen, pas in de slotronde: '+[...new Set(ontslWacht)].join(', '):'')); return; }
     mbBestandDelen(rijen.map(r=>r.map(q).join(',')).join('\r\n')+'\r\n',marktNaam(dezeMarkt())+' ronde '+(R.nummer||'')+' revolut.csv','text/csv;charset=utf-8');
     const meld=[];
+    if(ontslWacht.length)meld.push('Ontslagen, pas in de slotronde: '+[...new Set(ontslWacht)].join(', '));
     if(nietOntv.length)meld.push('Nog niet op ontvangen gezet: '+[...new Set(nietOntv)].join(', '));
     if(geenFactuur.length)meld.push('Nog geen factuur in de app: '+[...new Set(geenFactuur)].join(', '));
     if(zonder.length)meld.push('Sort code of rekeningnummer ontbreekt of klopt niet: '+zonder.join(', '));
@@ -8530,14 +8543,15 @@ function mbRondeCsv(soort){
   if(soort==='bank'){
     const q=v=>{ const s=String(v==null?'':v); return /[",\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s; };
     const rijen=[['Name','Sort code','Account number','Amount','Reference']];
-    const zonder=[];
+    const zonder=[], ontslWacht=[];
     m.filter(r=>Number(r.netto)>0).forEach(r=>{
       const sc=String(r.sort_code||'').replace(/\D/g,''), ac=String(r.bank_account||'').replace(/\D/g,'');
+      if(mbRondeWacht(r)&&!r.betaald_op){ ontslWacht.push(r.naam); return; }
       if(sc.length!==6||ac.length<6){ zonder.push(r.naam); return; }
       rijen.push([String(r.naam||'').slice(0,18),sc,ac.padStart(8,'0'),Number(r.netto).toFixed(2),ref]);
     });
     mbBestandDelen(rijen.map(r=>r.map(q).join(',')).join('\r\n')+'\r\n',marktNaam(dezeMarkt())+' ronde '+(R.nummer||'')+' bank.csv','text/csv;charset=utf-8');
-    if(zonder.length)alert('Niet in het bankbestand (sort code of rekeningnummer ontbreekt of klopt niet): '+zonder.join(', '));
+    if(zonder.length||ontslWacht.length)alert('Niet in het bankbestand:\n\n'+[zonder.length?'Sort code of rekeningnummer ontbreekt of klopt niet: '+zonder.join(', '):'',ontslWacht.length?'Ontslagen, pas in de slotronde: '+ontslWacht.join(', '):''].filter(Boolean).join('\n'));
     return;
   }
   const g=n=>(Number(n)||0).toFixed(2).replace('.',',');
@@ -8545,7 +8559,7 @@ function mbRondeCsv(soort){
   const kop=['Naam','Uren','Tarief','Bruto','Boetes ingehouden','Borg ingehouden','Borg terug','Netto','Sort code','Rekeningnummer','UTR','Factuurnummer','Factuurbedrag','Factuurstatus','Open registraties','Onder minimumloon na inhouding'];
   const rijen=m.map(r=>[r.naam,g(r.uren),g(r.tarief),g(r.bruto),g(r.boetes),g(r.borg_in),g(r.borg_terug),g(r.netto),
     r.sort_code||'',r.bank_account||'',r.utr||'',r.factuur_nummer||'',r.factuur_bedrag!=null?g(r.factuur_bedrag):'',
-    r.betaald_op?'betaald':r.ontvangen_op?'ontvangen':r.factuur_id?'gedownload':'geen factuur',r.open_n||0,mbRondeMinWaarschuwing(r)?'ja':'']);
+    (mbRondeWacht(r)&&!r.betaald_op?'ontslagen: slotronde; ':'')+(r.betaald_op?'betaald':r.ontvangen_op?'ontvangen':r.factuur_id?'gedownload':'geen factuur'),r.open_n||0,mbRondeMinWaarschuwing(r)?'ja':'']);
   const tekst='﻿'+[kop,...rijen].map(r=>r.map(q).join(';')).join('\r\n')+'\r\n';
   mbBestandDelen(tekst,marktNaam(dezeMarkt())+' ronde '+(R.nummer||'')+' uitbetaling.csv','text/csv;charset=utf-8');
 }
@@ -10327,10 +10341,11 @@ function mbMensenZoek(w){
 async function mbMensen(){
   MB_MENS_GEWIJZIGD=new Set();
   await mbErvaringLaden();
-  const [res,al]=await Promise.all([sb.rpc('mcr_mensen'), sb.rpc('mcr_alleen_lijst').then(x=>x,()=>({data:[]}))]);
+  const [res,al]=await Promise.all([sb.rpc('mcr_mensen'), sb.rpc('mcr_alleen_lijst').then(x=>x,()=>({data:[]})), mbOntslagenLaden()]);
   const{data,error}=res;
   if(error)throw error;
   const alle=data||[];
+  alle.forEach(m=>{ m.ontslagen=MB_ONTSLAGEN[m.id]||null; });
   const ALLEEN=new Set(((al&&!al.error&&al.data)||[]).map(x=>typeof x==='string'?x:(x&&(x.mcr_alleen_lijst||x.id))));
   alle.forEach(m=>{ m.alleen=ALLEEN.has(m.id); });
   MB_MENSEN_LIJST=alle;
@@ -10489,6 +10504,7 @@ function mbPersoonRij(m){
             'minder dan verwacht':['#B45309','#FEF6E7'],'niet meer':['#B4472B','#FBEDE9']}[m.beoordeling]||['#6B6A66','#F3F2EE'];
   const extra=[];
   if(m.kraammanager)extra.push('kraammanager'+(m.manager_kraam?' '+m.manager_kraam:''));
+  const ontsl=m.ontslagen?`<div style="margin-top:3px">${mbChip('ontslagen '+mbKort(String(m.ontslagen.ontslagen_op).slice(0,10))+' \u00b7 betalen in slotronde','#9A2B1C','#FBE9E5')}${m.ontslagen.reden?` <span class="notr" style="font-size:11px;color:var(--muted)">&ldquo;${veiligTekst(m.ontslagen.reden)}&rdquo;</span>`:''}</div>`:'';
   if(m.alleen)extra.push('alleen beschikbaarheid');
   if(m.eigen_opmerking)extra.push(m.eigen_opmerking);
   if(!m.iban)extra.push('geen bankrekening');
@@ -10496,7 +10512,7 @@ function mbPersoonRij(m){
     <td class="mb-nr" style="text-align:right;color:var(--muted);font-variant-numeric:tabular-nums;font-size:12.5px"></td>
     <td style="min-width:210px"><div style="display:flex;align-items:center;gap:9px"><div class="mb-av">${veiligTekst(mbInit(m.naam))}</div>
       <div><a href="#" class="mb-naamlink" onclick="mbPersoonKaart('${veiligJs(m.id)}');return false" title="Planning en aanvragen bekijken">${veiligTekst(m.naam)}</a>
-      <div style="font-size:11.5px;color:var(--muted)">${mbViaHtml(m)}${extra.length?' &middot; '+extra.map(veiligTekst).join(' &middot; '):''}</div></div></div></td>
+      <div style="font-size:11.5px;color:var(--muted)">${mbViaHtml(m)}${extra.length?' &middot; '+extra.map(veiligTekst).join(' &middot; '):''}</div>${ontsl}</div></div></td>
     <td style="text-align:right">${m.leeftijd||'&mdash;'}</td>
     <td style="text-align:right">${(()=>{const b=mbMinLoon(m.leeftijd),o=mbOnderMin(m);
       return `<input class="mb-getal" type="number" step="0.01" style="width:68px${o?';border-color:#B4472B;color:#B4472B;font-weight:700':''}" id="mbPL${id}" data-min="${b?b.min.toFixed(2):''}" data-oud="${m.uurloon!=null?veiligTekst(m.uurloon):''}" oninput="mbMensGewijzigd('${veiligJs(m.id)}')" value="${m.uurloon!=null?veiligTekst(m.uurloon):''}"${o?` title="Onder het minimumloon: ${m.leeftijd} jaar = minimaal £ ${mbPondTxt(b.min)}"`:''}>`
@@ -10515,8 +10531,52 @@ function mbPersoonRij(m){
       ${m.beoordeling_door?`<div style="font-size:10.5px;color:var(--muted);margin-top:2px;white-space:nowrap" title="${veiligTekst(mbKlokDatum(m.beoordeling_op))}">door ${veiligTekst(m.beoordeling_door)}</div>`:''}</td>
     <td style="white-space:nowrap"><button class="mb-mini" id="mbPO${id}" onclick="mbPersoonOpslaan('${veiligJs(m.id)}',false)">Opslaan</button>
       <button class="mb-mini" onclick="mbPersoonOpen('${veiligJs(m.id)}')">Meer</button>
+      ${m.ontslagen?`<button class="mb-mini" onclick="mbOntslagTerug('${veiligJs(m.id)}')" title="Ontslag terugdraaien">Ontslag terug</button>`
+        :(m.goedgekeurd&&!m.gearchiveerd_op&&!m.kraammanager?`<button class="mb-mini rood" onclick="mbOntslaan('${veiligJs(m.id)}')" title="Direct van alle komende shifts af; betaling in de slotronde">Ontslagen</button>`:'')}
       <button class="mb-mini rood" onclick="mbPersoonWeg('${veiligJs(m.id)}')" title="Weghalen">Weghalen</button></td></tr>`;
 }
+// ── Ontslagen ───────────────────────────────────────────────────────
+// Eén knop: direct van alle shifts vanaf vandaag af (wie ingeklokt is wordt uitgeklokt),
+// alleen nog toegang tot facturen en profiel, en wat openstaat wordt in de slotronde
+// van de markt betaald. De rekenregels van de rondes blijven gelijk; het betaalscherm
+// houdt een ontslagen persoon in de tussenrondes buiten het bankbestand.
+let MB_ONTSLAGEN={};
+async function mbOntslagenLaden(){
+  try{ const{data,error}=await sb.rpc('mcr_ontslagen'); if(error)throw error;
+    MB_ONTSLAGEN={}; (data||[]).forEach(x=>{ MB_ONTSLAGEN[x.id]=x; }); }
+  catch(e){ console.error('Ontslagen ophalen mislukt:',e); }
+}
+async function mbOntslaan(id){
+  const m=(MB_MENSEN_LIJST||[]).find(x=>x.id===id); const naam=(m&&m.naam)||'Deze persoon';
+  const reden=prompt(`${naam} ontslaan?\n\n`
+    +`\u2022 Gaat direct van alle shifts vanaf vandaag af. Is ${naam.split(' ')[0]} nu ingeklokt, dan wordt er nu uitgeklokt.\n`
+    +`\u2022 Kan in de app alleen nog bij facturen en het eigen profiel.\n`
+    +`\u2022 Wat nog openstaat betaal je in de slotronde van de markt, niet eerder.\n\n`
+    +`Reden (alleen voor jou zichtbaar, mag leeg):`,'');
+  if(reden===null)return;
+  try{
+    const{data,error}=await sb.rpc('mcr_ontslaan',{p_id:id,p_reden:reden||null});
+    if(error)throw error;
+    const r=(data&&data[0])||{};
+    alert(`${r.naam||naam} staat op ontslagen.\n\n`
+      +`${r.shifts_weg||0} ${r.shifts_weg===1?'shift is':'shifts zijn'} vrijgekomen${r.uitgeklokt?', en er is nu uitgeklokt (die uren staan bij Te accorderen)':''}.\n`
+      +`Betaling in de slotronde: ronde ${r.slot_nummer}, ${mbDatum(r.slot_betaaldatum)}.`);
+  }catch(e){ alert(mbFout(e)); return; }
+  mbNaar('mensen');
+}
+async function mbOntslagTerug(id){
+  const m=(MB_MENSEN_LIJST||[]).find(x=>x.id===id); const naam=(m&&m.naam)||'Deze persoon';
+  if(!confirm(`Ontslag van ${naam} terugdraaien?\n\nDe persoon kan weer worden ingepland en wordt weer per ronde betaald. De shifts die eraf zijn gehaald komen niet vanzelf terug.`))return;
+  try{ const{error}=await sb.rpc('mcr_ontslag_terug',{p_id:id}); if(error)throw error; toast('Ontslag teruggedraaid'); }
+  catch(e){ alert(mbFout(e)); return; }
+  mbNaar('mensen');
+}
+// In een tussenronde wordt een ontslagen persoon niet betaald; in de slotronde wel.
+function mbRondeIsSlot(){
+  const R=MB_RONDE_INFO||{}, alle=MB_RONDES_ALLE||[];
+  return !alle.length||Number(R.nummer)>=Math.max(...alle.map(r=>Number(r.nummer)||0));
+}
+function mbRondeWacht(r){ return !!(r&&MB_ONTSLAGEN[r.gebruiker_id])&&!mbRondeIsSlot(); }
 // Weghalen betekent niet altijd wissen: heeft iemand uren geklokt, dan moeten
 // die zeven jaar bewaard blijven. De database vertelt wat er kan.
 async function mbPersoonWeg(id){
@@ -11432,6 +11492,13 @@ const MCR_TITELS = {shifts:['My shifts',''],clock:['Clock in',''],hours:['My hou
                     close:['Close the day',''],team:['Team','Ratings and uniform']};
 // Nog niet goedgekeurd? Dan is er één tabblad: je eigen gegevens.
 let MCR_WACHT=false;
+// Ontslagen: de app is alleen nog open voor facturen en het eigen profiel.
+let MCR_ONTSLAGEN=null;
+async function mcrOntslagLaden(){
+  try{ const{data,error}=await sb.rpc('mcr_mijn_ontslag'); if(error)throw error;
+    const r=(data&&data[0])||{}; MCR_ONTSLAGEN=r.ontslagen?r:null; }
+  catch(e){ console.warn('Status ophalen mislukt:',e); }
+}
 
 function mcrGeld(n){ return '£' + (Number(n)||0).toFixed(2); }
 function mcrDatum(d){
@@ -11523,13 +11590,14 @@ async function mcrStart(){
     const ik=await mgrIkOphalen();
     if(ik===null){ mcrGeenVerbinding(); return; }
     MCR_MGR=(ik.manager===true); MGR_KRAAM=MCR_MGR?{id:ik.kraam_id||null,naam:ik.kraam||null}:null;
+    MCR_ONTSLAGEN=null; if(!MCR_MGR)await mcrOntslagLaden();
   }
   mcrNav();
   zetMcrVestSwitch();
-  if(!MCR_WACHT&&!MCR_MGR)nfcKan();   // vast opvragen; het inklokscherm heeft het antwoord nodig
+  if(!MCR_WACHT&&!MCR_MGR&&!MCR_ONTSLAGEN)nfcKan();   // vast opvragen; het inklokscherm heeft het antwoord nodig
   if(!MCR_WACHT)mcrNoodBewaren();      // noodnummers alvast op de telefoon, voor als er geen bereik is
   mcrTerugLuisteren();
-  await mcrGa(MCR_WACHT?'me':(MCR_MGR?'rota':'shifts'));
+  await mcrGa(MCR_WACHT?'me':(MCR_MGR?'rota':(MCR_ONTSLAGEN?'invoice':'shifts')));
   mcrHuisregelsCheck();
 }
 // Ben ik kraammanager? Geeft {manager,kraam_id,kraam} of null (geen verbinding
@@ -11647,6 +11715,7 @@ async function mcrHuisregelsAkkoord(){
 function mcrNav(){
   const nav=document.getElementById('mcrNav'); if(!nav)return;
   const items=MCR_WACHT?[['me','My details']]
+    :MCR_ONTSLAGEN?[['invoice','Invoice'],['me','Me']]
     :MCR_MGR?[['rota','Rota'],['agenda','Calendar'],['close','Close day'],['team','Team'],['me','Me']]
     :[['shifts','Shifts'],['clock','Clock in'],['hours','Hours'],['invoice','Invoice'],['me','Me']];
   nav.innerHTML=items.map(([k,l])=>{
@@ -11678,6 +11747,7 @@ async function mcrGaNu(tab,stil){
   // Er is maar één scherm zolang het account niet is vrijgegeven. Tikt iemand
   // toch ergens anders op, dan komt hij gewoon weer bij zijn eigen gegevens uit.
   if(MCR_WACHT && tab!=='me')tab='me';
+  if(MCR_ONTSLAGEN && !MCR_WACHT && tab!=='me' && tab!=='invoice')tab='invoice';
   if(tab!=='shifts')MCR_SHIFT_OPEN=null;
   if(['rota','stall','agenda','close','team'].includes(tab) && !MCR_MGR)tab='shifts';
   if(tab!=='team'){ MGR_TEAM_OPEN=null; MGR_INN=false; MGR_INN_OPM=null; if(tab!=='close')MGR_TEAM_TERUG=false; }
@@ -12700,21 +12770,29 @@ function mcrFactuurKlaarOp(r){
   return {datum:fmt(a),tijd:null};
 }
 async function mcrFacturen(){
-  const{data,error}=await sb.rpc('mcr_betaalrondes');
+  const was=!!MCR_ONTSLAGEN;
+  const[{data,error}]=await Promise.all([sb.rpc('mcr_betaalrondes'),mcrOntslagLaden()]);
   if(error)throw error;
+  if(was!==!!MCR_ONTSLAGEN)mcrNav();
   const m=document.getElementById('mcrMain');
   const rondes=data||[];
   const klaar=rondes.filter(r=>r.afgelopen&&Number(r.uren_goedgekeurd)>0&&!r.factuur_id);
   const gemaakt=rondes.filter(r=>r.factuur_id);
   const komt=rondes.filter(r=>!r.afgelopen);
   let uit='';
+  const O=MCR_ONTSLAGEN, betaalOp=r=>O&&O.slot_betaaldatum?O.slot_betaaldatum:r.betaaldatum;
+  if(O)uit+=`<div class="mcr-kaart" style="border-left:4px solid #B45309">
+      <div style="font-size:14.5px;font-weight:700;color:#1A1917">You no longer work at this market</div>
+      <div style="font-size:13px;color:#6B6A66;line-height:1.6;margin-top:5px">You have been taken off all shifts. Your account stays open for your invoices and your details.
+        ${O.slot_betaaldatum?`Everything that is still open is paid in the <b style="color:#1A1917">final payment round, on ${veiligTekst(mcrDatum(O.slot_betaaldatum))}</b>.`:''}
+        Download your invoice for each period below, as usual.</div></div>`;
 
   if(klaar.length){
     const r=klaar[0];
     uit+=`<div class="mcr-kaart" style="border:1.5px solid #0F7A52">
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:9px">
         ${mcrChip('Ready','#0F7A52','#ECFDF3')}
-        <span style="font-size:11.5px;color:#6B6A66">Payment ${veiligTekst(mcrDatum(r.betaaldatum))}</span>
+        <span style="font-size:11.5px;color:#6B6A66">Payment ${veiligTekst(mcrDatum(betaalOp(r)))}</span>
       </div>
       <div style="font-size:15.5px;font-weight:700;color:#1A1917">Week ${veiligTekst(r.nummer)} &middot; ${veiligTekst(mcrDatum(r.periode_van))} &ndash; ${veiligTekst(mcrDatum(r.periode_tot))}</div>
       <div style="display:flex;align-items:baseline;justify-content:space-between;padding-top:12px;margin-top:10px;border-top:1px solid #E6E4DE">
@@ -12730,7 +12808,7 @@ async function mcrFacturen(){
   }else{
     const eerst=komt[0];
     uit+=`<div class="mcr-kaart"><div style="font-size:13px;color:#6B6A66;line-height:1.6">
-      ${eerst?`<div>Nothing to invoice yet.</div><div style="margin-top:4px">Your invoice for week ${veiligTekst(eerst.nummer)} will be ready on ${(k=>veiligTekst(mcrDatum(k.datum))+(k.tijd?' at '+k.tijd:''))(mcrFactuurKlaarOp(eerst))}. Payment ${veiligTekst(mcrDatum(eerst.betaaldatum))}.</div>`
+      ${eerst?`<div>Nothing to invoice yet.</div><div style="margin-top:4px">Your invoice for week ${veiligTekst(eerst.nummer)} will be ready on ${(k=>veiligTekst(mcrDatum(k.datum))+(k.tijd?' at '+k.tijd:''))(mcrFactuurKlaarOp(eerst))}. Payment ${veiligTekst(mcrDatum(betaalOp(eerst)))}.</div>`
              :'Nothing to invoice yet.'}
     </div></div>`;
   }
