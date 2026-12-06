@@ -9387,7 +9387,11 @@ function mbUitbWeken(rijen,pct,vest,vandaag){
     .filter(w=>w.dagen>0);
 }
 async function mbOmzet(){
+  // Ben je intussen naar een ander scherm gegaan, dan mag een laat antwoord dat scherm
+  // niet meer overschrijven met de omzet.
+  const kijk=MB_OMZ_KIJK, nogHier=()=>MB_OMZ_KIJK===kijk&&(kijk||MB_TAB==='omzet');
   const [kr]=await Promise.all([sb.rpc('mcr_omzet_kramen'), mbKraamInfo()]);
+  if(!nogHier())return;
   if(kr.error)throw kr.error;
   const kramenAlle=kr.data||[];
   if(!kramenAlle.length){ mbOmzDoel().innerHTML='<div class="mb-kaart">Er is (nog) geen omzet om te laten zien.</div>'; return; }
@@ -9417,6 +9421,7 @@ async function mbOmzet(){
     doorklik?sb.rpc('mypos_terminals_gezien').then(x=>x,()=>({data:[]})):Promise.resolve({data:[]}),
     // De cijfers van vorig jaar zijn die van Manchester; een andere markt heeft niets om mee te vergelijken.
     (MB_OMZ_KIJK||dezeMarkt()==='MCR')?sb.rpc('mcr_omzet_vorig_jaar',{p_van:ophVan,p_tot:ophTot}).then(x=>x,()=>({data:[]})):Promise.resolve({data:[]})]);
+  if(!nogHier())return;
   if(rap.error)throw rap.error;
   const alle=rap.data||[];
   const kramen=kramenAlle.filter(k=>alle.some(r=>r.kraam_id===k.id));
