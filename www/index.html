@@ -8316,7 +8316,7 @@ async function mbRondeDetail(id){
     const oud=MB_RONDE_OUD=[]; oudR.forEach(o=>o.rijen.forEach(x=>{ if(Number(x.netto)>0&&!x.betaald_op)oud.push(Object.assign({ronde:o.r},x)); }));
     if(!m.length&&!oud.length){ el.innerHTML='<div class="mb-kaart">In deze periode heeft nog niemand in '+veiligTekst(marktNaam(dezeMarkt()))+' gewerkt.</div>'; return; }
     const som=k=>m.reduce((a,r)=>a+Number(r[k]||0),0);
-    const slot=mbRondeIsSlot(), ontsl=r=>!!MB_ONTSLAGEN[r.gebruiker_id];
+    const slot=mbRondeIsSlot(), ontsl=r=>mbOntslSlot(r.gebruiker_id), ontslN=r=>!!MB_ONTSLAGEN[r.gebruiker_id]&&!mbOntslSlot(r.gebruiker_id);
     const wachtHier=m.filter(r=>mbRondeWacht(r)&&Number(r.netto)>0&&!r.betaald_op);
     const teBet=m.filter(r=>Number(r.netto)>0&&(!mbRondeWacht(r)||r.betaald_op)), isBet=teBet.filter(r=>r.betaald_op);
     const nogHier=teBet.filter(r=>!r.betaald_op).reduce((a,r)=>a+Number(r.netto||0),0), nogOud=oud.reduce((a,r)=>a+Number(r.netto||0),0);
@@ -8348,7 +8348,7 @@ async function mbRondeDetail(id){
     const meld=[];
     const ontslHier=[...new Set(m.filter(ontsl).concat(oud.filter(ontsl)).map(r=>r.naam))];
     if(ontslHier.length){
-      const sl=Object.values(MB_ONTSLAGEN)[0]||{};
+      const sl=Object.values(MB_ONTSLAGEN).find(x=>x.betaling!=='normaal')||{};
       meld.push(slot?`<b>Slotronde.</b> Ontslagen: ${ontslHier.map(veiligTekst).join(', ')}. Hun verzamelfactuur met alle openstaande uren staat in deze ronde. Een factuur van v\u00f3\u00f3r het ontslag staat bij <i>Nog niet betaald uit eerdere rondes</i>.`
         :`<b>Ontslagen: ${ontslHier.map(veiligTekst).join(', ')}.</b> Een factuur van v\u00f3\u00f3r het ontslag wordt pas in de slotronde betaald (ronde ${veiligTekst(sl.slot_nummer||'')}, ${veiligTekst(mbDatum(sl.slot_betaaldatum))}) en staat in deze ronde niet in het bankbestand${wachtHier.length?': '+veiligTekst(mbPond(wachtHier.reduce((a,r)=>a+Number(r.netto||0),0)))+' blijft staan':''}.`);
     }
@@ -8406,6 +8406,7 @@ async function mbRondeDetail(id){
           ${Number(r.borg_nu)?`<div style="font-size:11px;color:var(--muted)">kleding: borg ${veiligTekst(mbPond(r.borg_nu))}${Number(r.borg_al)?', al ingehouden '+veiligTekst(mbPond(r.borg_al)):''}</div>`:''}
           ${Number(r.boetes_open)>Number(r.boetes)?`<div style="font-size:11px;color:#B45309">nog ${veiligTekst(mbPond(Number(r.boetes_open)-Number(r.boetes)))} boete open</div>`:''}
           ${ontsl(r)?`<div style="font-size:11px;color:#9A2B1C;font-weight:600">ontslagen${slot?'':' &middot; betalen in de slotronde'}</div>`:''}
+          ${ontslN(r)?`<div style="font-size:11px;color:#6B6A66;font-weight:600">werkt niet meer &middot; betaling per ronde</div>`:''}
           ${w?`<div style="font-size:11px;color:#B4472B;font-weight:600">onder minimumloon na inhouding</div>`:''}</div></div></td>
         <td style="text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums">${veiligTekst(mbNum(r.uren,2))}</td>
         <td style="text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums">${r.tarief!=null?veiligTekst(mbPond(r.tarief)):'&mdash;'}</td>
@@ -10504,7 +10505,7 @@ function mbPersoonRij(m){
             'minder dan verwacht':['#B45309','#FEF6E7'],'niet meer':['#B4472B','#FBEDE9']}[m.beoordeling]||['#6B6A66','#F3F2EE'];
   const extra=[];
   if(m.kraammanager)extra.push('kraammanager'+(m.manager_kraam?' '+m.manager_kraam:''));
-  const ontsl=m.ontslagen?`<div style="margin-top:3px">${mbChip('ontslagen '+mbKort(String(m.ontslagen.ontslagen_op).slice(0,10))+' \u00b7 verzamelfactuur in slotronde','#9A2B1C','#FBE9E5')}${m.ontslagen.reden?` <span class="notr" style="font-size:11px;color:var(--muted)">&ldquo;${veiligTekst(m.ontslagen.reden)}&rdquo;</span>`:''}</div>`:'';
+  const ontsl=m.ontslagen?`<div style="margin-top:3px">${mbChip('ontslagen '+mbKort(String(m.ontslagen.ontslagen_op).slice(0,10))+(m.ontslagen.betaling==='normaal'?' \u00b7 betaling per ronde, zoals normaal':' \u00b7 verzamelfactuur in slotronde'),'#9A2B1C','#FBE9E5')}${m.ontslagen.reden?` <span class="notr" style="font-size:11px;color:var(--muted)">&ldquo;${veiligTekst(m.ontslagen.reden)}&rdquo;</span>`:''}</div>`:'';
   if(m.alleen)extra.push('alleen beschikbaarheid');
   if(m.eigen_opmerking)extra.push(m.eigen_opmerking);
   if(!m.iban)extra.push('geen bankrekening');
@@ -10531,14 +10532,15 @@ function mbPersoonRij(m){
       ${m.beoordeling_door?`<div style="font-size:10.5px;color:var(--muted);margin-top:2px;white-space:nowrap" title="${veiligTekst(mbKlokDatum(m.beoordeling_op))}">door ${veiligTekst(m.beoordeling_door)}</div>`:''}</td>
     <td style="white-space:nowrap"><button class="mb-mini" id="mbPO${id}" onclick="mbPersoonOpslaan('${veiligJs(m.id)}',false)">Opslaan</button>
       <button class="mb-mini" onclick="mbPersoonOpen('${veiligJs(m.id)}')">Meer</button>
-      ${m.ontslagen?`<button class="mb-mini" onclick="mbOntslagTerug('${veiligJs(m.id)}')" title="Ontslag terugdraaien">Ontslag terug</button>`
-        :(m.goedgekeurd&&!m.gearchiveerd_op&&!m.kraammanager?`<button class="mb-mini rood" onclick="mbOntslaan('${veiligJs(m.id)}')" title="Direct van alle komende shifts af; betaling in de slotronde">Ontslagen</button>`:'')}
+      ${m.ontslagen?`<button class="mb-mini" onclick="mbOntslagBetaling('${veiligJs(m.id)}')" title="Kiezen: betalen in de slotronde of per ronde zoals normaal">Betaling</button>
+      <button class="mb-mini" onclick="mbOntslagTerug('${veiligJs(m.id)}')" title="Ontslag terugdraaien">Ontslag terug</button>`
+        :(m.goedgekeurd&&!m.gearchiveerd_op&&!m.kraammanager?`<button class="mb-mini rood" onclick="mbOntslaan('${veiligJs(m.id)}')" title="Direct van alle komende shifts af; je kiest daarna hoe er betaald wordt">Ontslagen</button>`:'')}
       <button class="mb-mini rood" onclick="mbPersoonWeg('${veiligJs(m.id)}')" title="Weghalen">Weghalen</button></td></tr>`;
 }
 // ── Ontslagen ───────────────────────────────────────────────────────
 // Eén knop: direct van alle shifts vanaf vandaag af (wie ingeklokt is wordt uitgeklokt),
-// alleen nog toegang tot facturen en profiel, en wat openstaat wordt in de slotronde
-// van de markt betaald. De rekenregels van de rondes blijven gelijk; het betaalscherm
+// alleen nog toegang tot facturen en profiel. Betalen: naar keuze in de slotronde van de
+// markt (één verzamelfactuur) of per ronde zoals normaal (betaling 'normaal'). De rekenregels van de rondes blijven gelijk; het betaalscherm
 // houdt een ontslagen persoon in de tussenrondes buiten het bankbestand.
 let MB_ONTSLAGEN={};
 async function mbOntslagenLaden(){
@@ -10546,23 +10548,67 @@ async function mbOntslagenLaden(){
     MB_ONTSLAGEN={}; (data||[]).forEach(x=>{ MB_ONTSLAGEN[x.id]=x; }); }
   catch(e){ console.error('Ontslagen ophalen mislukt:',e); }
 }
+// Keuzevenster: hoe wordt er betaald? Geeft {betaling, reden} of null (annuleren).
+function mbOntslagKeuze(naam, huidig){
+  return new Promise(klaar=>{
+    const nieuwOntslag=!huidig, voor=String(naam).split(' ')[0];
+    const ov=document.createElement('div');
+    ov.className='notr';   // beheer is Nederlands: niet laten vertalen
+    ov.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.4);z-index:9000;display:flex;align-items:center;justify-content:center;padding:16px';
+    const opt=(w,titel,tekst)=>`<label style="display:flex;gap:10px;align-items:flex-start;border:1.5px solid #E6E4DE;border-radius:12px;padding:12px 13px;margin-top:9px;cursor:pointer">
+        <input type="radio" name="mbOntslBet" value="${w}"${(huidig||'')===w?' checked':''} style="margin-top:3px;flex-shrink:0">
+        <span><span style="display:block;font-size:14px;font-weight:700;color:#1A1917">${titel}</span>
+        <span style="display:block;font-size:12.5px;color:#6B6A66;line-height:1.5;margin-top:2px">${tekst}</span></span></label>`;
+    ov.innerHTML=`<div style="background:#fff;border-radius:16px;max-width:460px;width:100%;padding:18px 18px 16px;max-height:90vh;overflow-y:auto;font-family:var(--font)">
+      <div style="font-size:16px;font-weight:700;color:#1A1917">${nieuwOntslag?veiligTekst(naam)+' ontslaan?':'Betaling van '+veiligTekst(naam)}</div>
+      ${nieuwOntslag?`<div style="font-size:12.5px;color:#6B6A66;line-height:1.55;margin-top:6px">Gaat direct van alle shifts vanaf vandaag af. Is ${veiligTekst(voor)} nu ingeklokt, dan wordt er nu uitgeklokt. Kan in de app alleen nog bij facturen en het eigen profiel.</div>`:''}
+      <div style="font-size:12px;font-weight:700;color:#1A1917;margin-top:14px">Hoe wordt er betaald?</div>
+      ${opt('slot','1. Laatste betaling einde markt','Geen facturen per ronde meer. Eén verzamelfactuur met alle openstaande uren, die je in de slotronde van de markt betaalt.')}
+      ${opt('normaal','2. Betalen gaat door zoals normaal','Werkt niet meer, maar maakt per ronde gewoon een factuur en wordt op de gewone betaaldatum betaald.')}
+      ${nieuwOntslag?`<div style="font-size:12px;font-weight:700;color:#1A1917;margin-top:14px">Reden <span style="font-weight:400;color:#6B6A66">(alleen voor jou zichtbaar, mag leeg)</span></div>
+      <input type="text" id="mbOntslReden" maxlength="300" style="width:100%;box-sizing:border-box;margin-top:6px;border:1.5px solid #E6E4DE;border-radius:10px;padding:10px 11px;font-size:14px;font-family:var(--font)">`:''}
+      <div id="mbOntslFout" style="display:none;font-size:12.5px;color:#B4472B;margin-top:10px">Kies eerst een van de twee.</div>
+      <div style="display:flex;gap:9px;justify-content:flex-end;margin-top:16px">
+        <button class="mb-mini" id="mbOntslNee" style="padding:9px 14px;font-size:13.5px">Annuleren</button>
+        <button class="mb-mini rood" id="mbOntslJa" style="padding:9px 14px;font-size:13.5px">${nieuwOntslag?'Ontslaan':'Opslaan'}</button>
+      </div></div>`;
+    const dicht=uit=>{ ov.remove(); klaar(uit); };
+    ov.addEventListener('click',e=>{ if(e.target===ov)dicht(null); });
+    document.body.appendChild(ov);
+    ov.querySelector('#mbOntslNee').onclick=()=>dicht(null);
+    ov.querySelector('#mbOntslJa').onclick=()=>{
+      const k=ov.querySelector('input[name="mbOntslBet"]:checked');
+      if(!k){ ov.querySelector('#mbOntslFout').style.display='block'; return; }
+      const rd=ov.querySelector('#mbOntslReden');
+      dicht({betaling:k.value, reden:rd?rd.value.trim():''});
+    };
+  });
+}
 async function mbOntslaan(id){
   const m=(MB_MENSEN_LIJST||[]).find(x=>x.id===id); const naam=(m&&m.naam)||'Deze persoon';
-  const reden=prompt(`${naam} ontslaan?\n\n`
-    +`\u2022 Gaat direct van alle shifts vanaf vandaag af. Is ${naam.split(' ')[0]} nu ingeklokt, dan wordt er nu uitgeklokt.\n`
-    +`\u2022 Kan in de app alleen nog bij facturen en het eigen profiel.\n`
-    +`\u2022 Geen facturen per ronde meer: er komt \u00e9\u00e9n verzamelfactuur met alle openstaande uren, te downloaden vanaf de dag voor de slotbetaling om 15:00.\n`
-    +`\u2022 Die betaal je in de slotronde van de markt, niet eerder.\n\n`
-    +`Reden (alleen voor jou zichtbaar, mag leeg):`,'');
-  if(reden===null)return;
+  const keuze=await mbOntslagKeuze(naam,null);
+  if(!keuze)return;
   try{
-    const{data,error}=await sb.rpc('mcr_ontslaan',{p_id:id,p_reden:reden||null});
+    const{data,error}=await sb.rpc('mcr_ontslaan',{p_id:id,p_reden:keuze.reden||null,p_betaling:keuze.betaling});
     if(error)throw error;
     const r=(data&&data[0])||{};
     alert(`${r.naam||naam} staat op ontslagen.\n\n`
       +`${r.shifts_weg||0} ${r.shifts_weg===1?'shift is':'shifts zijn'} vrijgekomen${r.uitgeklokt?', en er is nu uitgeklokt (die uren staan bij Te accorderen)':''}.\n`
-      +`Verzamelfactuur te downloaden vanaf ${mbDatum((d=>{const x=new Date(d+'T12:00:00');x.setDate(x.getDate()-1);return x.toISOString().slice(0,10);})(r.slot_betaaldatum))} 15:00. Betaling in de slotronde: ronde ${r.slot_nummer}, ${mbDatum(r.slot_betaaldatum)}.`);
+      +(keuze.betaling==='normaal'
+        ?`Betalen gaat door zoals normaal: per ronde een factuur, op de gewone betaaldatum.`
+        :`Verzamelfactuur te downloaden vanaf ${mbDatum((d=>{const x=new Date(d+'T12:00:00');x.setDate(x.getDate()-1);return x.toISOString().slice(0,10);})(r.slot_betaaldatum))} 15:00. Betaling in de slotronde: ronde ${r.slot_nummer}, ${mbDatum(r.slot_betaaldatum)}.`));
   }catch(e){ alert(mbFout(e)); return; }
+  mbNaar('mensen');
+}
+// De betaalkeuze achteraf wijzigen bij iemand die al op ontslagen staat.
+async function mbOntslagBetaling(id){
+  const m=(MB_MENSEN_LIJST||[]).find(x=>x.id===id); const naam=(m&&m.naam)||'Deze persoon';
+  const nu=(m&&m.ontslagen&&m.ontslagen.betaling)==='normaal'?'normaal':'slot';
+  const keuze=await mbOntslagKeuze(naam,nu);
+  if(!keuze||keuze.betaling===nu)return;
+  try{ const{error}=await sb.rpc('mcr_ontslag_betaling_zetten',{p_id:id,p_betaling:keuze.betaling}); if(error)throw error;
+    toast(keuze.betaling==='normaal'?'Betaling gaat door zoals normaal':'Betaling in de slotronde'); }
+  catch(e){ alert(mbFout(e)); return; }
   mbNaar('mensen');
 }
 async function mbOntslagTerug(id){
@@ -10577,7 +10623,9 @@ function mbRondeIsSlot(){
   const R=MB_RONDE_INFO||{}, alle=MB_RONDES_ALLE||[];
   return !alle.length||Number(R.nummer)>=Math.max(...alle.map(r=>Number(r.nummer)||0));
 }
-function mbRondeWacht(r){ return !!(r&&MB_ONTSLAGEN[r.gebruiker_id])&&!mbRondeIsSlot(); }
+function mbRondeWacht(r){ return !!(r&&mbOntslSlot(r.gebruiker_id))&&!mbRondeIsSlot(); }
+// Ontslagen met betaling in de slotronde? (Bij 'normaal' loopt het betalen per ronde door.)
+function mbOntslSlot(id){ const o=MB_ONTSLAGEN[id]; return !!o&&o.betaling!=='normaal'; }
 // Weghalen betekent niet altijd wissen: heeft iemand uren geklokt, dan moeten
 // die zeven jaar bewaard blijven. De database vertelt wat er kan.
 async function mbPersoonWeg(id){
@@ -12782,7 +12830,14 @@ async function mcrFacturen(){
   const komt=rondes.filter(r=>!r.afgelopen);
   let uit='';
   // Ontslagen: geen facturen per ronde meer, maar één verzamelfactuur in de slotronde.
-  const O=MCR_ONTSLAGEN, betaalOp=r=>r.betaaldatum;
+  const O0=MCR_ONTSLAGEN, O=O0&&O0.betaling!=='normaal'?O0:null, betaalOp=r=>r.betaaldatum;
+  // Ontslagen met betaling 'normaal': de gewone kaarten per ronde blijven, met een regel uitleg.
+  if(O0&&!O){
+    uit+=`<div class="mcr-kaart" style="border-left:4px solid #B45309">
+      <div style="font-size:14.5px;font-weight:700;color:#1A1917">You no longer work at this market</div>
+      <div style="font-size:13.5px;color:#1A1917;line-height:1.6;margin-top:6px">Your invoices and payments <b>continue as normal</b>: one invoice per week, paid on the usual payment date.</div>
+      <div style="font-size:12.5px;color:#6B6A66;line-height:1.6;margin-top:5px">You have been taken off all shifts; your account stays open for your invoices and your details.</div></div>`;
+  }
   if(O){
     const kl=String(O.klaar_op||''), klDag=kl.slice(0,10), klTijd=kl.slice(11,16)||'15:00';
     const slotF=rondes.find(r=>r.ronde_id===O.slot_ronde_id&&r.factuur_id);
@@ -12826,10 +12881,11 @@ async function mcrFacturen(){
       ${Number(r.uren_wachtend)>0?`<div style="background:#FEF6E7;border:1px solid #F3D9A4;border-radius:11px;padding:11px 13px;margin-top:12px;font-size:12.5px;color:#8A5307;line-height:1.55"><b>${veiligTekst(Number(r.uren_wachtend).toFixed(2))} hours are still waiting for approval.</b> They are not lost &mdash; they move to the next invoice on their own.</div>`:''}
     </div>`;
   }else{
-    const eerst=komt[0];
+    // Werkt niet meer: alleen een ronde noemen waar nog uren in staan.
+    const eerst=O0?komt.find(r=>Number(r.uren_goedgekeurd)>0||Number(r.uren_wachtend)>0):komt[0];
     uit+=`<div class="mcr-kaart"><div style="font-size:13px;color:#6B6A66;line-height:1.6">
       ${eerst?`<div>Nothing to invoice yet.</div><div style="margin-top:4px">Your invoice for week ${veiligTekst(eerst.nummer)} will be ready on ${(k=>veiligTekst(mcrDatum(k.datum))+(k.tijd?' at '+k.tijd:''))(mcrFactuurKlaarOp(eerst))}. Payment ${veiligTekst(mcrDatum(betaalOp(eerst)))}.</div>`
-             :'Nothing to invoice yet.'}
+             :(O0?'Nothing left to invoice.':'Nothing to invoice yet.')}
     </div></div>`;
   }
 
