@@ -12989,6 +12989,14 @@ function pdfMaken(regels){
   return bytes;
 }
 
+// Betalingstermijn op elke factuur: één maand. De vervaldatum is dezelfde dag een maand
+// later; bestaat die dag niet (31 januari), dan de laatste dag van die maand.
+const FACTUUR_TERMIJN='1 month';
+function factuurVervalt(d){
+  const x=new Date(d.getFullYear(), d.getMonth()+1, d.getDate());
+  if(x.getDate()!==d.getDate())x.setDate(0);
+  return x;
+}
 // Inhoudingen op de factuur: [omschrijving, bedrag (min = eraf)]
 function factuurInhoud(f){
   const r=[];
@@ -13015,7 +13023,10 @@ function mcrFactuurRegels(f, inst, mij){
 
   zet(56,'Date',{groot:8,grijs:true}); zet(320,'Self-employed',{groot:8,grijs:true}); y-=12;
   zet(56, new Date().toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric'}), {groot:9});
-  zet(320,'VAT not registered',{groot:9}); y-=28;
+  zet(320,'VAT not registered',{groot:9}); y-=20;
+  // Betalingstermijn: één maand na de factuurdatum (Bram, 6 december 2026).
+  zet(56,'Payment term',{groot:8,grijs:true}); y-=12;
+  zet(56, FACTUUR_TERMIJN+' - due by '+factuurVervalt(new Date()).toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric'}), {groot:9}); y-=28;
 
   zet(56,'DATE',{groot:8,vet:true,grijs:true});
   zet(120,'STALL',{groot:8,vet:true,grijs:true});
@@ -13108,6 +13119,7 @@ function mcrFactuurTonen(f, inst, mij){
     <div class="mcr-kaart" style="margin-top:12px"><div style="font-size:12.5px;color:#6B6A66;line-height:1.6">
       Email the PDF yourself to <b style="color:#1A1917">${veiligTekst(inst.factuur_email||'the office')}</b>.
       Your invoice is not sent from the app &mdash; it is your invoice, so it comes from you.
+      <div style="margin-top:6px">Payment term: <b style="color:#1A1917">${veiligTekst(FACTUUR_TERMIJN)}</b>. This is printed on the invoice.</div>
     </div></div>`;
   window.MCR_FACTUUR={f,inst,mij};
 }
