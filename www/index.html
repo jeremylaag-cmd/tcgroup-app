@@ -13907,7 +13907,7 @@ function mgrClBezig(){
   return false;
 }
 function mgrClReset(){ Object.assign(MGR_CL,{stap:0,spoed:null,vrWijzig:false,schoon:null,gas:null,voorraad:null,items:{},vr:{},tekst:'',fout:'',open:{},wijzig:{},beo:{},beoOpen:{},toevoeg:{},
-  gasN:'',aard:'',ban:'',pin:{},pinNieuw:[],rapport:''}); }
+  gasN:'',aard:'',ban:'',pin:{},pinNieuw:[],rapport:'',weer:null}); }
 // Wat er naast de vinkjes nodig is: gas, aardbeien, bananen (aantallen).
 function mgrClAantal(v){ const n=parseInt(String(v||'').trim(),10); return Number.isFinite(n)&&n>0?n:0; }
 function mgrClExtra(){
@@ -14134,6 +14134,8 @@ function mgrClPzHtml(p){
   const hand=p.uit&&Number(z.som)!==(Number(p.pauze)||0);
   return `<div style="font-size:12px;color:#6B6A66;margin-top:2px;line-height:1.5">Breaks: ${t.join(' &middot; ')}${hand?` &middot; <span style="color:#B45309">total set to ${Number(p.pauze)||0} min by hand</span>`:''}</div>`;
 }
+// Weer bij de dagafsluiting: dezelfde waarden als "Weer (ervaren)" in Brams dagrapport, met een Engels etiket.
+const MGR_WEER=[['Zon / droog','Sunny, dry'],['Bewolkt / droog','Cloudy, dry'],['Lichte regen','Light rain'],['Hele dag regen','Rain all day'],['Storm / harde wind','Storm, strong wind'],['Sneeuw / ijzel','Snow, ice']];
 function mgrClPersoon(p){
   const id=veiligTekst(p.id);
   const klaar=p.controle&&!MGR_CL.wijzig[p.id];
@@ -14267,9 +14269,16 @@ function mgrClTeken(){
           <input class="mcr-veld" inputmode="decimal" placeholder="0.00" value="${veiligTekst(x.omzet||'')}" oninput="MGR_CL.pinNieuw[${i}].omzet=this.value" style="width:110px;text-align:right;padding:10px;font-size:16px"></div>`).join('')}
         <button class="mcr-linkje" style="margin-top:8px" onclick="MGR_CL.pinNieuw.push({tid:'',omzet:''});mgrClTeken()">+ ${rg.length?'another card machine':'add a card machine'}</button></div>`;
     }
+    // Weer: alleen op markten waar het verplicht is (instelling afsluiten_weer_rapport); komt in Brams dagrapport.
+    if(D.weer_verplicht){
+      if(MGR_CL.weer==null&&D.weer)MGR_CL.weer=D.weer;
+      uit+=`<div class="mcr-kaart" style="padding:2px 15px 12px"><div class="mcr-kop" style="margin-top:12px">Weather today</div>
+        <div style="font-size:12.5px;color:#6B6A66;margin-bottom:8px">What was the weather mostly like? Required.</div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap">${MGR_WEER.map(w=>`<div class="mcr-chip" style="cursor:pointer;padding:10px 14px;font-size:13.5px;border:1px solid ${MGR_CL.weer===w[0]?'#1A1917':'#E6E4DE'};background:${MGR_CL.weer===w[0]?'#1A1917':'#fff'};color:${MGR_CL.weer===w[0]?'#fff':'#1A1917'}" onclick="MGR_CL.weer='${veiligJs(w[0])}';MGR_CL.fout='';mgrClTeken()">${w[1]}</div>`).join('')}</div></div>`;
+    }
     // Dagrapport: vrije tekst van de kraammanager, komt bij Bram in de afsluiting en in de melding.
     uit+=`<div class="mcr-kaart" style="padding:2px 15px 12px"><div class="mcr-kop" style="margin-top:12px">Day report</div>
-      <div style="font-size:12.5px;color:#6B6A66;margin-bottom:6px">How did the day go? Anything that happened, broke or stood out. Optional.</div>
+      <div style="font-size:12.5px;color:#6B6A66;margin-bottom:6px">How did the day go? Anything that happened, broke or stood out. ${D.weer_verplicht?'Required.':'Optional.'}</div>
       <textarea class="mcr-veld" rows="4" maxlength="1500" placeholder="Write your day report here" oninput="MGR_CL.rapport=this.value" style="padding:10px 12px;font-size:14px;width:100%;box-sizing:border-box;resize:vertical">${veiligTekst(MGR_CL.rapport||'')}</textarea></div>`;
   }
   if(MGR_CL.stap===4){
@@ -14280,6 +14289,7 @@ function mgrClTeken(){
         <div style="padding:7px 0;border-top:1px solid #EFEDE7"><b>Ratings</b><br>${mensen.map(p=>`${veiligTekst(p.naam.split(' ')[0])} <span style="color:#6B6A66">${veiligTekst(mgrOordeel(p.beoordeling))}</span>`).join(' &middot; ')}</div>
         <div style="padding:7px 0;border-top:1px solid #EFEDE7"><b>Stall</b><br>Cleaning list ${MGR_CL.schoon?'done':'<span style="color:#B45309">not done</span>'} &middot; Gas off</div>
         <div style="padding:7px 0;border-top:1px solid #EFEDE7"><b>Stock</b> <span style="color:#0F7A52">&#10003; sent to Bram</span><br>${vrA&&!vrA.niets_nodig?veiligTekst(mgrVrRegelTekst(vrA)):'Nothing needed'}</div>
+        ${(MGR_CL_D||{}).weer_verplicht?`<div style="padding:7px 0;border-top:1px solid #EFEDE7"><b>Weather</b><br>${veiligTekst((MGR_WEER.find(w=>w[0]===MGR_CL.weer)||['','Not chosen'])[1])}</div>`:''}
         <div style="padding:7px 0;border-top:1px solid #EFEDE7"><b>Day report</b><br>${(MGR_CL.rapport||'').trim()?`<span style="white-space:pre-wrap">${veiligTekst(MGR_CL.rapport.trim())}</span>`:'<span style="color:#6B6A66">Nothing written</span>'}</div>
         ${(MGR_CL_D||{}).pin_handmatig?`<div style="padding:7px 0;border-top:1px solid #EFEDE7"><b>Card payments</b><br>${mgrClPinRegels().map(r=>veiligTekst(r.tid)+' <b>'+veiligTekst(valSym()+' '+(mgrClPinGetal(r.omzet)||0).toFixed(2))+'</b>').join(' &middot; ')}</div>`:''}
       </div></div>`;
@@ -14431,6 +14441,10 @@ async function mgrClVerder(){
       const leeg=rg.filter(r=>{ const n=mgrClPinGetal(r.omzet); return n==null||Number.isNaN(n)||n<0; });
       if(leeg.length){ MGR_CL.fout='Fill in the card total for: '+leeg.map(r=>r.tid).join(', ')+'. Use 0 if a machine was not used.'; return mgrClTeken(); }
     }
+    if(D.weer_verplicht){
+      if(!MGR_CL.weer){ MGR_CL.fout='Choose the weather before you go on.'; return mgrClTeken(); }
+      if(!(MGR_CL.rapport||'').trim()){ MGR_CL.fout='Write a day report before you go on.'; return mgrClTeken(); }
+    }
     MGR_CL.stap=4; return mgrClTeken();
   }
   if(MGR_CL.stap===4){
@@ -14442,6 +14456,11 @@ async function mgrClVerder(){
       const vrA=mgrVrAanvraag(), vrR=(vrA&&!vrA.niets_nodig&&vrA.regels)||[];
       const vrN=k=>{ const r=vrR.find(x=>x.sleutel===k); return r?Math.max(0,Math.min(99,r.gevraagd||0)):0; };
       const items=vrR.filter(x=>!eigen(x.sleutel)).map(x=>(x.gevraagd?x.gevraagd+'\u00d7 ':'')+x.naam), tekst=((vrA&&!vrA.niets_nodig&&vrA.tekst)||'').trim();
+      if(D.weer_verplicht){
+        if(!MGR_CL.weer||!(MGR_CL.rapport||'').trim()){ MGR_CL.stap=3; MGR_CL.fout='Choose the weather and write a day report first.'; return mgrClTeken(); }
+        const w=await sb.rpc('mgr_dag_weer_zetten',{p_kraam:MGR_CL.kraam,p_datum:MGR_CL.datum,p_weer:MGR_CL.weer});
+        if(w.error)throw w.error;
+      }
       const{error}=await sb.rpc('mgr_dag_afsluiten',{p_kraam:MGR_CL.kraam,p_datum:MGR_CL.datum,p_schoonmaak:MGR_CL.schoon,
         p_gas:MGR_CL.gas,p_voorraad:items.length>0||!!tekst,p_items:items,p_tekst:tekst||null,
         p_gas_flessen:vrN('gas'),p_aardbeien:D.vraag_fruit?vrN('aard'):0,p_bananen:D.vraag_fruit?vrN('ban'):0,
