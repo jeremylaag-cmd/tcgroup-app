@@ -38,7 +38,8 @@ begin
   on conflict (kraam_id, datum) do update set weer = excluded.weer, bijgewerkt_op = now(), bijgewerkt_door = excluded.bijgewerkt_door;
 end $$;
 
-alter function public.mcr_afsluiten_weer_verplicht(uuid) owner to app_rpc;
+-- Eigenaar postgres: als app_rpc zonder ingelogde gebruiker zijn kramen niet zichtbaar (RLS) en kwam er altijd nee uit.
+alter function public.mcr_afsluiten_weer_verplicht(uuid) owner to postgres;
 revoke all on function public.mcr_afsluiten_weer_verplicht(uuid) from public, anon, authenticated;
 grant execute on function public.mcr_afsluiten_weer_verplicht(uuid) to app_rpc, service_role;
 alter function public.mcr_dag_weer(uuid, date) owner to postgres;
