@@ -5405,6 +5405,10 @@ async function mbHuisregels(){
 // niets is ook afgehandeld; de manager vraagt het de volgende dag opnieuw aan.
 // Alles wordt bewaard (mcr_voorraad_aanvraag) en is als Excel te exporteren.
 let MB_VR={open:[],klaar:[],vandaag:[]}, MB_VR_DEELS=null, MB_VR_GEL={}, MB_VR_REDEN='';
+// Extra's: wat Bram erbij leverde zonder dat het gevraagd was. Achteraf toe te voegen,
+// ook bij een aanvraag die al is afgehandeld. MB_VR_EXTRA = de aanvraag waarvan het
+// invulvak openstaat.
+let MB_VR_EXTRA=null, MB_VR_KLAAR_OPEN=false;
 function mbVrRegel(x){
   const d=[...(x.voorraad||[])];
   if(x.gas_flessen)d.push(x.gas_flessen+' gasfles'+(x.gas_flessen>1?'sen':''));
@@ -5418,11 +5422,60 @@ async function mbVoorraadLaden(){
   if(error){ console.error('Voorraad ophalen mislukt:',error); return; }
   MB_VR=data||{open:[],klaar:[],vandaag:[]};
   if(MB_VR_DEELS&&!(MB_VR.open||[]).some(x=>x.id===MB_VR_DEELS))MB_VR_DEELS=null;
+  if(MB_VR_EXTRA&&!(MB_VR.open||[]).concat(MB_VR.klaar||[]).some(x=>x.id===MB_VR_EXTRA))MB_VR_EXTRA=null;
   mbVoorraadTeken();
 }
 function mbVrSpoed(x){ return x.spoed===true?mbChip('Morgen nodig','#9A2B1C','#FBE9E5'):x.spoed===false?mbChip('Kan wachten','#5F5E5A','#F2F1EC'):''; }
 function mbVrProducten(x,metGeleverd){
   return (x.regels||[]).map(r=>metGeleverd?`${r.naam} ${r.geleverd==null?0:r.geleverd}/${r.gevraagd==null?'?':r.gevraagd}`:(r.gevraagd?r.gevraagd+'× ':'')+r.naam);
+}
+function mbVrExtraTekst(x){ return (x.extra||[]).map(r=>(r.geleverd==null?0:r.geleverd)+'× '+r.naam); }
+// De extra's van één aanvraag: wat er al staat (met een kruisje om weg te halen), de knop
+// "+ Extra geleverd" en het invulvak. Staat bij open én bij afgehandelde aanvragen.
+function mbVrExtraHtml(x){
+  const id=veiligJs(x.id), ex=x.extra||[];
+  let uit=`<div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:7px">`;
+  ex.forEach(r=>{ uit+=`<span class="notr" style="display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;background:#E6F4EE;color:#0B5E3E;border-radius:99px;padding:4px 6px 4px 10px">extra: ${r.geleverd==null?0:r.geleverd}&times; ${veiligTekst(r.naam)}
+      <button type="button" onclick="mbVrExtraWeg('${id}','${veiligJs(r.naam)}')" aria-label="Extra weghalen" title="Weghalen" style="border:0;background:rgba(11,94,62,.12);color:#0B5E3E;border-radius:99px;width:20px;height:20px;line-height:1;font-size:14px;cursor:pointer;padding:0">&times;</button></span>`; });
+  if(MB_VR_EXTRA!==x.id)uit+=`<button class="mb-mini" onclick="mbVrExtraOpen('${id}')">+ Extra geleverd</button>`;
+  uit+='</div>';
+  if(MB_VR_EXTRA===x.id){
+    const al=new Set((x.regels||[]).concat(ex).map(r=>String(r.naam).toLowerCase()));
+    const namen=[]; MGR_VR.forEach(g=>g[1].forEach(p=>{ const n=mgrVrNaam(p); if(!al.has(n.toLowerCase()))namen.push(n); }));
+    uit+=`<div style="background:var(--bg);border-radius:12px;padding:12px 14px;margin-top:8px;max-width:520px">
+      <div style="font-size:13px;font-weight:600">Wat heb je extra geleverd?</div>
+      <div style="font-size:12px;color:var(--muted);margin-top:2px">Iets dat niet op de lijst van ${veiligTekst(x.kraam)} stond. De kraammanager ziet het in zijn app.</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:9px">
+        <input class="mb-veld notr" id="mbVrExNaam" list="mbVrExLijst" maxlength="40" placeholder="Product" autocomplete="off"
+          style="flex:1 1 180px;min-width:0;box-sizing:border-box;padding:9px 11px;font-size:14px;border:1px solid var(--border);border-radius:9px;font-family:var(--font)">
+        <datalist id="mbVrExLijst">${namen.map(n=>`<option value="${veiligTekst(n)}"></option>`).join('')}</datalist>
+        <input class="mb-veld" id="mbVrExAantal" type="number" inputmode="numeric" min="1" max="99" value="1" aria-label="Aantal"
+          style="width:74px;box-sizing:border-box;padding:9px 11px;font-size:14px;border:1px solid var(--border);border-radius:9px;font-family:var(--font)"></div>
+      <div style="display:flex;gap:8px;margin-top:10px">
+        <button class="mb-mini zwart" style="min-height:40px" id="mbVrExKn" onclick="mbVrExtraOpslaan()">Toevoegen</button>
+        <button class="mb-mini" style="min-height:40px" onclick="MB_VR_EXTRA=null;mbVoorraadTeken()">Klaar</button></div></div>`;
+  }
+  return uit;
+}
+function mbVrExtraOpen(id){ MB_VR_EXTRA=id; mbVoorraadTeken(); const el=document.getElementById('mbVrExNaam'); if(el)el.focus(); }
+async function mbVrExtraOpslaan(){
+  const id=MB_VR_EXTRA; if(!id)return;
+  const naam=(document.getElementById('mbVrExNaam')||{}).value||'', n=parseInt((document.getElementById('mbVrExAantal')||{}).value,10);
+  if(!naam.trim()){ toast('Vul in welk product je extra hebt geleverd.','fout'); return; }
+  if(!(n>=1&&n<=99)){ toast('Vul een aantal in van 1 tot en met 99.','fout'); return; }
+  const kn=document.getElementById('mbVrExKn'); if(kn)kn.disabled=true;
+  const{error}=await sb.rpc('mcr_vr_extra',{p_id:id,p_naam:naam.trim(),p_aantal:n});
+  if(error){ if(kn)kn.disabled=false; if(!(error.code==='P0001'||error.code==='P0002'))toast(mbFout(error),'fout'); return; }
+  toast('Extra toegevoegd: '+n+'× '+naam.trim());
+  await mbVoorraadLaden();
+  const el=document.getElementById('mbVrExNaam'); if(el)el.focus();
+}
+async function mbVrExtraWeg(id,naam){
+  if(!confirm('Extra "'+naam+'" weghalen?'))return;
+  const{error}=await sb.rpc('mcr_vr_extra',{p_id:id,p_naam:naam,p_aantal:0});
+  if(error){ if(!(error.code==='P0001'||error.code==='P0002'))toast(mbFout(error),'fout'); return; }
+  toast('Extra weggehaald');
+  mbVoorraadLaden();
 }
 function mbVoorraadTeken(){
   const el=document.getElementById('mbVoorraad'); if(!el)return;
@@ -5455,6 +5508,7 @@ function mbVoorraadTeken(){
         <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:7px">${mbVrProducten(x).map(t=>`<span class="notr" style="font-size:13px;font-weight:600;background:#F2F1EC;border-radius:99px;padding:4px 10px">${veiligTekst(t)}</span>`).join('')}</div>
         ${x.tekst?`<div class="notr" style="font-size:13px;margin-top:6px">&ldquo;${veiligTekst(x.tekst)}&rdquo;</div>`:''}
         ${x.notitie?`<div style="font-size:12.5px;margin-top:6px;color:var(--muted);background:var(--bg);border-radius:8px;padding:6px 9px">Notitie: &ldquo;${veiligTekst(x.notitie)}&rdquo;</div>`:''}
+        ${mbVrExtraHtml(x)}
       </div>
       ${MB_VR_DEELS===x.id?'':`<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
         <button class="mb-mini" style="min-height:40px" onclick="mbVrNotitie('${id}')">Notitie</button>
@@ -5480,13 +5534,14 @@ function mbVoorraadTeken(){
   });
   if(klaar.length){
     const lab={alles:['Alles geleverd','#0F7A52'],deels:['Deels geleverd','#8A5307'],niets:['Niet geleverd','#9A2B1C']};
-    uit+=`<details style="border-top:1px solid var(--border);padding-top:10px;margin-top:10px"><summary style="font-size:13px;font-weight:600;color:var(--muted);cursor:pointer">Afgehandeld &middot; laatste 7 dagen (${klaar.length})</summary>`;
+    uit+=`<details${MB_VR_KLAAR_OPEN||klaar.some(x=>x.id===MB_VR_EXTRA)?' open':''} ontoggle="MB_VR_KLAAR_OPEN=this.open" style="border-top:1px solid var(--border);padding-top:10px;margin-top:10px"><summary style="font-size:13px;font-weight:600;color:var(--muted);cursor:pointer">Afgehandeld &middot; laatste 7 dagen (${klaar.length})</summary>`;
     klaar.forEach(x=>{
       const l=lab[x.uitkomst]||lab.alles;
       uit+=`<div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:12.5px;padding:7px 0;border-bottom:1px solid var(--border)">
         <span class="notr"><b>${veiligTekst(x.kraam)}</b> &middot; ${veiligTekst(mbLang(x.datum))} &middot; ${veiligTekst(mbVrProducten(x,x.uitkomst==='deels').concat(x.tekst?[x.tekst]:[]).join(', '))}${x.reden?' &middot; &ldquo;'+veiligTekst(x.reden)+'&rdquo;':''}</span>
         <span style="color:${l[1]};font-weight:600">${l[0]} &middot; ${veiligTekst(x.uitkomst_door||'?')} &middot; ${veiligTekst(mbKlokDatum(x.uitkomst_op))}
-          <button class="mb-linktekst" onclick="mbVrUitkomst('${veiligJs(x.id)}',null)">terugzetten</button></span></div>`;
+          <button class="mb-linktekst" onclick="mbVrUitkomst('${veiligJs(x.id)}',null)">terugzetten</button></span>
+        <div style="flex:1 1 100%;margin-top:-4px">${mbVrExtraHtml(x)}</div></div>`;
     });
     uit+='</details>';
   }
@@ -13952,13 +14007,15 @@ function mgrVrUitkomstHtml(a){
   const wie=a.uitkomst?` <span style="font-weight:400">by ${veiligTekst(a.uitkomst_door||'?')} &middot; ${veiligTekst(mgrKlok(a.uitkomst_op))}</span>`:'';
   const reden=a.reden?`<br>&ldquo;${veiligTekst(a.reden)}&rdquo;`:'', noot=a.notitie?`<br>Note from Bram: &ldquo;${veiligTekst(a.notitie)}&rdquo;`:'';
   const blok=(kl,bg,t)=>`<div style="font-size:12.5px;line-height:1.5;color:${kl};background:${bg};border-radius:8px;padding:7px 10px;margin-top:6px">${t}</div>`;
-  if(a.uitkomst==='alles')return blok('#0B5E3E','#E6F4EE',`<b>&#10003; Delivered</b>${wie}${noot}`);
+  // Wat Bram erbij leverde zonder dat het gevraagd was.
+  const ex=(a.extra||[]).length?`<br>Also delivered (extra): <b>${(a.extra||[]).map(x=>(x.geleverd==null?0:x.geleverd)+'&times; '+veiligTekst(x.naam)).join(', ')}</b>`:'';
+  if(a.uitkomst==='alles')return blok('#0B5E3E','#E6F4EE',`<b>&#10003; Delivered</b>${wie}${ex}${noot}`);
   if(a.uitkomst==='deels'){
     const r=(a.regels||[]).map(x=>`${veiligTekst(x.naam)} <b>${x.geleverd==null?0:x.geleverd}/${x.gevraagd==null?'?':x.gevraagd}</b>`).join(' &middot; ');
-    return blok('#6B4105','#FEF3DF',`<b>Partly delivered</b>${wie}<br>${r}${reden}${noot}<br>Still need the rest? Ask for it again in tonight's stock.`);
+    return blok('#6B4105','#FEF3DF',`<b>Partly delivered</b>${wie}<br>${r}${ex}${reden}${noot}<br>Still need the rest? Ask for it again in tonight's stock.`);
   }
-  if(a.uitkomst==='niets')return blok('#9A2B1C','#FBE9E5',`<b>Not delivered</b>${wie}${reden}${noot}<br>Still need it? Ask for it again in tonight's stock.`);
-  return blok('#6B4105','#FEF3DF',`<b>Waiting for Bram</b>${noot}`);
+  if(a.uitkomst==='niets')return blok('#9A2B1C','#FBE9E5',`<b>Not delivered</b>${wie}${ex}${reden}${noot}<br>Still need it? Ask for it again in tonight's stock.`);
+  return blok('#6B4105','#FEF3DF',`<b>Waiting for Bram</b>${ex}${noot}`);
 }
 function mgrVrStatusHtml(){
   const nu=mgrVrAanvraag(), lijst=MGR_VR_STATUS.filter(x=>!(nu&&x.id===nu.id));
