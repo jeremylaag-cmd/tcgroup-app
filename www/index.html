@@ -5405,10 +5405,11 @@ async function mbHuisregels(){
 // niets is ook afgehandeld; de manager vraagt het de volgende dag opnieuw aan.
 // Alles wordt bewaard (mcr_voorraad_aanvraag) en is als Excel te exporteren.
 let MB_VR={open:[],klaar:[],vandaag:[]}, MB_VR_DEELS=null, MB_VR_GEL={}, MB_VR_REDEN='';
-// Extra's: wat Bram erbij leverde zonder dat het gevraagd was. Achteraf toe te voegen,
-// ook bij een aanvraag die al is afgehandeld. MB_VR_EXTRA = de aanvraag waarvan het
-// invulvak openstaat.
-let MB_VR_EXTRA=null, MB_VR_KLAAR_OPEN=false;
+// Extra's: wat Bram erbij leverde zonder dat het gevraagd was. Je zet ze in hetzelfde vak
+// als "Deels": bovenaan wat er gevraagd is, daaronder alle producten van de stocklijst,
+// elk met − en +. Kan ook achteraf, bij een aanvraag die al is afgehandeld ("aanpassen").
+// MB_VR_EX = de producten onder "Extra" met hun aantal: [{naam, groep, n}].
+let MB_VR_EX=[], MB_VR_KLAAR_OPEN=false;
 function mbVrRegel(x){
   const d=[...(x.voorraad||[])];
   if(x.gas_flessen)d.push(x.gas_flessen+' gasfles'+(x.gas_flessen>1?'sen':''));
@@ -5421,54 +5422,19 @@ async function mbVoorraadLaden(){
   const{data,error}=await sb.rpc('mcr_vr_lijst');
   if(error){ console.error('Voorraad ophalen mislukt:',error); return; }
   MB_VR=data||{open:[],klaar:[],vandaag:[]};
-  if(MB_VR_DEELS&&!(MB_VR.open||[]).some(x=>x.id===MB_VR_DEELS))MB_VR_DEELS=null;
-  if(MB_VR_EXTRA&&!(MB_VR.open||[]).concat(MB_VR.klaar||[]).some(x=>x.id===MB_VR_EXTRA))MB_VR_EXTRA=null;
+  if(MB_VR_DEELS&&!(MB_VR.open||[]).concat(MB_VR.klaar||[]).some(x=>x.id===MB_VR_DEELS))MB_VR_DEELS=null;
   mbVoorraadTeken();
 }
 function mbVrSpoed(x){ return x.spoed===true?mbChip('Morgen nodig','#9A2B1C','#FBE9E5'):x.spoed===false?mbChip('Kan wachten','#5F5E5A','#F2F1EC'):''; }
 function mbVrProducten(x,metGeleverd){
   return (x.regels||[]).map(r=>metGeleverd?`${r.naam} ${r.geleverd==null?0:r.geleverd}/${r.gevraagd==null?'?':r.gevraagd}`:(r.gevraagd?r.gevraagd+'× ':'')+r.naam);
 }
-function mbVrExtraTekst(x){ return (x.extra||[]).map(r=>(r.geleverd==null?0:r.geleverd)+'× '+r.naam); }
-// De extra's van één aanvraag: wat er al staat (met een kruisje om weg te halen), de knop
-// "+ Extra geleverd" en het invulvak. Staat bij open én bij afgehandelde aanvragen.
+// De extra's die al bij een aanvraag staan, als groene labels met een kruisje.
 function mbVrExtraHtml(x){
   const id=veiligJs(x.id), ex=x.extra||[];
-  let uit=`<div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:7px">`;
-  ex.forEach(r=>{ uit+=`<span class="notr" style="display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;background:#E6F4EE;color:#0B5E3E;border-radius:99px;padding:4px 6px 4px 10px">extra: ${r.geleverd==null?0:r.geleverd}&times; ${veiligTekst(r.naam)}
-      <button type="button" onclick="mbVrExtraWeg('${id}','${veiligJs(r.naam)}')" aria-label="Extra weghalen" title="Weghalen" style="border:0;background:rgba(11,94,62,.12);color:#0B5E3E;border-radius:99px;width:20px;height:20px;line-height:1;font-size:14px;cursor:pointer;padding:0">&times;</button></span>`; });
-  if(MB_VR_EXTRA!==x.id)uit+=`<button class="mb-mini" onclick="mbVrExtraOpen('${id}')">+ Extra geleverd</button>`;
-  uit+='</div>';
-  if(MB_VR_EXTRA===x.id){
-    const al=new Set((x.regels||[]).concat(ex).map(r=>String(r.naam).toLowerCase()));
-    const namen=[]; MGR_VR.forEach(g=>g[1].forEach(p=>{ const n=mgrVrNaam(p); if(!al.has(n.toLowerCase()))namen.push(n); }));
-    uit+=`<div style="background:var(--bg);border-radius:12px;padding:12px 14px;margin-top:8px;max-width:520px">
-      <div style="font-size:13px;font-weight:600">Wat heb je extra geleverd?</div>
-      <div style="font-size:12px;color:var(--muted);margin-top:2px">Iets dat niet op de lijst van ${veiligTekst(x.kraam)} stond. De kraammanager ziet het in zijn app.</div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:9px">
-        <input class="mb-veld notr" id="mbVrExNaam" list="mbVrExLijst" maxlength="40" placeholder="Product" autocomplete="off"
-          style="flex:1 1 180px;min-width:0;box-sizing:border-box;padding:9px 11px;font-size:14px;border:1px solid var(--border);border-radius:9px;font-family:var(--font)">
-        <datalist id="mbVrExLijst">${namen.map(n=>`<option value="${veiligTekst(n)}"></option>`).join('')}</datalist>
-        <input class="mb-veld" id="mbVrExAantal" type="number" inputmode="numeric" min="1" max="99" value="1" aria-label="Aantal"
-          style="width:74px;box-sizing:border-box;padding:9px 11px;font-size:14px;border:1px solid var(--border);border-radius:9px;font-family:var(--font)"></div>
-      <div style="display:flex;gap:8px;margin-top:10px">
-        <button class="mb-mini zwart" style="min-height:40px" id="mbVrExKn" onclick="mbVrExtraOpslaan()">Toevoegen</button>
-        <button class="mb-mini" style="min-height:40px" onclick="MB_VR_EXTRA=null;mbVoorraadTeken()">Klaar</button></div></div>`;
-  }
-  return uit;
-}
-function mbVrExtraOpen(id){ MB_VR_EXTRA=id; mbVoorraadTeken(); const el=document.getElementById('mbVrExNaam'); if(el)el.focus(); }
-async function mbVrExtraOpslaan(){
-  const id=MB_VR_EXTRA; if(!id)return;
-  const naam=(document.getElementById('mbVrExNaam')||{}).value||'', n=parseInt((document.getElementById('mbVrExAantal')||{}).value,10);
-  if(!naam.trim()){ toast('Vul in welk product je extra hebt geleverd.','fout'); return; }
-  if(!(n>=1&&n<=99)){ toast('Vul een aantal in van 1 tot en met 99.','fout'); return; }
-  const kn=document.getElementById('mbVrExKn'); if(kn)kn.disabled=true;
-  const{error}=await sb.rpc('mcr_vr_extra',{p_id:id,p_naam:naam.trim(),p_aantal:n});
-  if(error){ if(kn)kn.disabled=false; if(!(error.code==='P0001'||error.code==='P0002'))toast(mbFout(error),'fout'); return; }
-  toast('Extra toegevoegd: '+n+'× '+naam.trim());
-  await mbVoorraadLaden();
-  const el=document.getElementById('mbVrExNaam'); if(el)el.focus();
+  if(!ex.length)return '';
+  return `<div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:7px">${ex.map(r=>`<span class="notr" style="display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;background:#E6F4EE;color:#0B5E3E;border-radius:99px;padding:4px 6px 4px 10px">extra: ${r.geleverd==null?0:r.geleverd}&times; ${veiligTekst(r.naam)}
+      <button type="button" onclick="mbVrExtraWeg('${id}','${veiligJs(r.naam)}')" aria-label="Extra weghalen" title="Weghalen" style="border:0;background:rgba(11,94,62,.12);color:#0B5E3E;border-radius:99px;width:20px;height:20px;line-height:1;font-size:14px;cursor:pointer;padding:0">&times;</button></span>`).join('')}</div>`;
 }
 async function mbVrExtraWeg(id,naam){
   if(!confirm('Extra "'+naam+'" weghalen?'))return;
@@ -5476,6 +5442,56 @@ async function mbVrExtraWeg(id,naam){
   if(error){ if(!(error.code==='P0001'||error.code==='P0002'))toast(mbFout(error),'fout'); return; }
   toast('Extra weggehaald');
   mbVoorraadLaden();
+}
+// Het vak "Wat heb je geleverd?": eerst wat er gevraagd is, daaronder alle producten van
+// de stocklijst (extra, niet gevraagd). Overal − en +.
+function mbVrDeelsHtml(x){
+  const kn=(fn,d,t)=>`<button type="button" onclick="${fn}" aria-label="${t}" style="width:38px;height:38px;border-radius:9px;border:1px solid var(--border);background:var(--card,#fff);font-size:19px;line-height:1;cursor:pointer;font-family:var(--font);color:var(--text);flex-shrink:0">${d>0?'+':'&minus;'}</button>`;
+  const rij=(naam,sub,telId,n,min,plus,aan)=>`<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:5px 0;border-top:1px solid var(--border)">
+      <span class="notr" style="font-size:13.5px;min-width:0">${veiligTekst(naam)}${sub?` <span style="color:var(--muted);font-size:12px">${sub}</span>`:''}</span>
+      <span style="display:flex;align-items:center;gap:6px">${kn(min,-1,'minder')}<b id="${telId}" style="width:28px;text-align:center;font-size:15px;font-variant-numeric:tabular-nums;color:${aan?'#0B5E3E':'var(--text)'}">${n}</b>${kn(plus,1,'meer')}</span></div>`;
+  const kop=(t,s)=>`<div style="font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);margin-top:14px">${t}${s?` <span style="font-weight:400;text-transform:none;letter-spacing:0">${s}</span>`:''}</div>`;
+  const raster='display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));column-gap:22px;margin-top:5px';
+  const regels=x.regels||[];
+  let uit=`<div style="background:var(--bg);border-radius:12px;padding:12px 14px;margin-top:10px">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+      <div style="font-size:14px;font-weight:700">Wat heb je geleverd bij ${veiligTekst(x.kraam)}?</div>
+      <button class="mb-mini zwart" style="min-height:36px" onclick="mbVrDeelsOpslaan()">Opslaan</button></div>`;
+  if(regels.length){
+    uit+=kop('Gevraagd')+`<div style="${raster}">${regels.map(r=>rij(r.naam,'gevraagd '+(r.gevraagd==null?'?':r.gevraagd),'mbVrG_'+veiligTekst(r.id),mbVrGel(r),
+      `mbVrTik('${veiligJs(r.id)}',-1)`,`mbVrTik('${veiligJs(r.id)}',1)`,false)).join('')}</div>`;
+  }
+  if(x.tekst)uit+=`<div class="notr" style="font-size:12.5px;color:var(--muted);padding:7px 0 0">Ook gevraagd: &ldquo;${veiligTekst(x.tekst)}&rdquo; &middot; zet in de reden of dat mee is.</div>`;
+  uit+=kop('Extra','&middot; niet gevraagd, wel geleverd');
+  const groepen=[]; MB_VR_EX.forEach((p,i)=>{ let g=groepen.find(q=>q[0]===p.groep); if(!g){ g=[p.groep,[]]; groepen.push(g); } g[1].push(i); });
+  groepen.forEach(g=>{
+    uit+=`<div style="font-size:12px;color:var(--muted);margin-top:9px">${veiligTekst(g[0])}</div><div style="${raster}">${g[1].map(i=>rij(MB_VR_EX[i].naam,'','mbVrX_'+i,MB_VR_EX[i].n,`mbVrExTik(${i},-1)`,`mbVrExTik(${i},1)`,MB_VR_EX[i].n>0)).join('')}</div>`;
+  });
+  uit+=`<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
+      <input class="mb-veld notr" id="mbVrExNaam" maxlength="40" placeholder="Iets anders, niet in de lijst" autocomplete="off"
+        style="flex:1 1 200px;min-width:0;max-width:340px;box-sizing:border-box;padding:9px 11px;font-size:13.5px;border:1px solid var(--border);border-radius:9px;font-family:var(--font)">
+      <button class="mb-mini" style="min-height:40px" onclick="mbVrExEigen()">Toevoegen</button></div>
+    <input class="mb-veld" id="mbVrReden" maxlength="300" placeholder="Reden of toelichting (ziet de kraammanager)" value="${veiligTekst(MB_VR_REDEN)}" oninput="MB_VR_REDEN=this.value"
+      style="width:100%;max-width:520px;box-sizing:border-box;margin-top:12px;padding:9px 11px;font-size:13.5px;border:1px solid var(--border);border-radius:9px;font-family:var(--font)">
+    <div style="display:flex;gap:8px;margin-top:10px">
+      <button class="mb-mini zwart" style="min-height:40px" id="mbVrDeelsKn" onclick="mbVrDeelsOpslaan()">Opslaan</button>
+      <button class="mb-mini" style="min-height:40px" onclick="MB_VR_DEELS=null;mbVoorraadTeken()">Annuleren</button></div></div>`;
+  return uit;
+}
+function mbVrExTik(i,d){
+  const p=MB_VR_EX[i]; if(!p)return;
+  p.n=Math.max(0,Math.min(99,p.n+d));
+  const el=document.getElementById('mbVrX_'+i); if(el){ el.textContent=p.n; el.style.color=p.n>0?'#0B5E3E':'var(--text)'; }
+}
+// Een product dat niet in de stocklijst staat: komt als rij onder "Extra" met aantal 1.
+function mbVrExEigen(){
+  const el=document.getElementById('mbVrExNaam'), naam=((el&&el.value)||'').replace(/\s+/g,' ').trim().slice(0,40);
+  if(!naam){ toast('Vul in welk product je bedoelt.','fout'); return; }
+  const x=(MB_VR.open||[]).concat(MB_VR.klaar||[]).find(r=>r.id===MB_VR_DEELS);
+  if(x&&(x.regels||[]).some(r=>String(r.naam).toLowerCase()===naam.toLowerCase())){ toast(naam+' staat al bij Gevraagd. Pas daar het aantal aan.','fout'); return; }
+  const al=MB_VR_EX.find(p=>p.naam.toLowerCase()===naam.toLowerCase());
+  if(al){ if(al.n<99)al.n+=1; } else MB_VR_EX.push({naam,groep:'Zelf toegevoegd',n:1});
+  mbVoorraadTeken();
 }
 function mbVoorraadTeken(){
   const el=document.getElementById('mbVoorraad'); if(!el)return;
@@ -5516,32 +5532,20 @@ function mbVoorraadTeken(){
         <button class="mb-mini" style="min-height:40px" onclick="mbVrDeelsOpen('${id}')">Deels</button>
         <button class="mb-mini rood" style="min-height:40px" onclick="mbVrUitkomst('${id}','niets')">Niets</button>
       </div>`}</div>`;
-    if(MB_VR_DEELS===x.id){
-      const kn=(rid,d,t)=>`<button type="button" onclick="mbVrTik('${veiligJs(rid)}',${d})" aria-label="${t}" style="width:38px;height:38px;border-radius:9px;border:1px solid var(--border);background:var(--card,#fff);font-size:19px;line-height:1;cursor:pointer;font-family:var(--font);color:var(--text)">${d>0?'+':'&minus;'}</button>`;
-      uit+=`<div style="background:var(--bg);border-radius:12px;padding:12px 14px;margin-top:10px;max-width:520px">
-        <div style="font-size:13px;font-weight:600;margin-bottom:4px">Wat heb je geleverd?</div>
-        ${(x.regels||[]).map(r=>`<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:6px 0;border-top:1px solid var(--border)">
-          <span class="notr" style="font-size:13.5px">${veiligTekst(r.naam)} <span style="color:var(--muted);font-size:12px">gevraagd ${r.gevraagd==null?'?':r.gevraagd}</span></span>
-          <span style="display:flex;align-items:center;gap:6px">${kn(r.id,-1,'minder')}<b id="mbVrG_${veiligTekst(r.id)}" style="width:28px;text-align:center;font-size:15px;font-variant-numeric:tabular-nums">${mbVrGel(r)}</b>${kn(r.id,1,'meer')}</span></div>`).join('')}
-        ${x.tekst?`<div class="notr" style="font-size:12.5px;color:var(--muted);padding:7px 0;border-top:1px solid var(--border)">Ook gevraagd: &ldquo;${veiligTekst(x.tekst)}&rdquo; &middot; zet in de reden of dat mee is.</div>`:''}
-        <input class="mb-veld" id="mbVrReden" maxlength="300" placeholder="Reden of toelichting (ziet de kraammanager)" value="${veiligTekst(MB_VR_REDEN)}" oninput="MB_VR_REDEN=this.value"
-          style="width:100%;box-sizing:border-box;margin-top:8px;padding:9px 11px;font-size:13.5px;border:1px solid var(--border);border-radius:9px;font-family:var(--font)">
-        <div style="display:flex;gap:8px;margin-top:10px">
-          <button class="mb-mini zwart" style="min-height:40px" onclick="mbVrDeelsOpslaan()">Opslaan als deels geleverd</button>
-          <button class="mb-mini" style="min-height:40px" onclick="MB_VR_DEELS=null;mbVoorraadTeken()">Annuleren</button></div></div>`;
-    }
+    if(MB_VR_DEELS===x.id)uit+=mbVrDeelsHtml(x);
     uit+='</div>';
   });
   if(klaar.length){
     const lab={alles:['Alles geleverd','#0F7A52'],deels:['Deels geleverd','#8A5307'],niets:['Niet geleverd','#9A2B1C']};
-    uit+=`<details${MB_VR_KLAAR_OPEN||klaar.some(x=>x.id===MB_VR_EXTRA)?' open':''} ontoggle="MB_VR_KLAAR_OPEN=this.open" style="border-top:1px solid var(--border);padding-top:10px;margin-top:10px"><summary style="font-size:13px;font-weight:600;color:var(--muted);cursor:pointer">Afgehandeld &middot; laatste 7 dagen (${klaar.length})</summary>`;
+    uit+=`<details${MB_VR_KLAAR_OPEN||klaar.some(x=>x.id===MB_VR_DEELS)?' open':''} ontoggle="MB_VR_KLAAR_OPEN=this.open" style="border-top:1px solid var(--border);padding-top:10px;margin-top:10px"><summary style="font-size:13px;font-weight:600;color:var(--muted);cursor:pointer">Afgehandeld &middot; laatste 7 dagen (${klaar.length})</summary>`;
     klaar.forEach(x=>{
       const l=lab[x.uitkomst]||lab.alles;
       uit+=`<div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:12.5px;padding:7px 0;border-bottom:1px solid var(--border)">
         <span class="notr"><b>${veiligTekst(x.kraam)}</b> &middot; ${veiligTekst(mbLang(x.datum))} &middot; ${veiligTekst(mbVrProducten(x,x.uitkomst==='deels').concat(x.tekst?[x.tekst]:[]).join(', '))}${x.reden?' &middot; &ldquo;'+veiligTekst(x.reden)+'&rdquo;':''}</span>
         <span style="color:${l[1]};font-weight:600">${l[0]} &middot; ${veiligTekst(x.uitkomst_door||'?')} &middot; ${veiligTekst(mbKlokDatum(x.uitkomst_op))}
+          <button class="mb-linktekst" onclick="mbVrDeelsOpen('${veiligJs(x.id)}')">aanpassen</button>
           <button class="mb-linktekst" onclick="mbVrUitkomst('${veiligJs(x.id)}',null)">terugzetten</button></span>
-        <div style="flex:1 1 100%;margin-top:-4px">${mbVrExtraHtml(x)}</div></div>`;
+        ${(x.extra||[]).length||MB_VR_DEELS===x.id?`<div style="flex:1 1 100%;margin-top:-4px">${mbVrExtraHtml(x)}${MB_VR_DEELS===x.id?mbVrDeelsHtml(x):''}</div>`:''}</div>`;
     });
     uit+='</details>';
   }
@@ -5549,26 +5553,35 @@ function mbVoorraadTeken(){
 }
 function mbVrGel(r){ const v=MB_VR_GEL[r.id]; return v==null?(r.gevraagd==null?0:r.gevraagd):v; }
 function mbVrDeelsOpen(id){
-  const x=(MB_VR.open||[]).find(r=>r.id===id); if(!x)return;
-  MB_VR_DEELS=id; MB_VR_GEL={}; MB_VR_REDEN='';
-  (x.regels||[]).forEach(r=>{ MB_VR_GEL[r.id]=r.gevraagd==null?0:r.gevraagd; });
+  const x=(MB_VR.open||[]).concat(MB_VR.klaar||[]).find(r=>r.id===id); if(!x)return;
+  MB_VR_DEELS=id; MB_VR_GEL={}; MB_VR_REDEN=x.reden||'';
+  // Al afgehandeld: begin bij wat er toen is ingevuld. Anders bij wat er gevraagd is.
+  (x.regels||[]).forEach(r=>{ MB_VR_GEL[r.id]=r.geleverd!=null?r.geleverd:(r.gevraagd==null?0:r.gevraagd); });
+  const gevraagd=new Set((x.regels||[]).map(r=>String(r.naam).toLowerCase()));
+  MB_VR_EX=[];
+  MGR_VR.forEach(g=>g[1].forEach(p=>{ const n=mgrVrNaam(p); if(!gevraagd.has(n.toLowerCase()))MB_VR_EX.push({naam:n,groep:g[0],n:0}); }));
+  (x.extra||[]).forEach(e=>{
+    const al=MB_VR_EX.find(p=>p.naam.toLowerCase()===String(e.naam).toLowerCase());
+    if(al)al.n=e.geleverd||0; else MB_VR_EX.push({naam:e.naam,groep:'Zelf toegevoegd',n:e.geleverd||0});
+  });
   mbVoorraadTeken();
 }
 function mbVrTik(rid,d){
   const n=Math.max(0,Math.min(99,(MB_VR_GEL[rid]||0)+d)); MB_VR_GEL[rid]=n;
   const el=document.getElementById('mbVrG_'+rid); if(el)el.textContent=n;
 }
+// Slaat in één keer op wat er van het gevraagde geleverd is en welke extra's erbij kwamen.
+// De server maakt er zelf "alles", "deels" of "niets" van.
 async function mbVrDeelsOpslaan(){
-  const x=(MB_VR.open||[]).find(r=>r.id===MB_VR_DEELS); if(!x)return;
-  const regels=x.regels||[];
-  const alles=regels.length&&regels.every(r=>r.gevraagd!=null&&mbVrGel(r)>=r.gevraagd)&&!x.tekst;
-  const niets=regels.every(r=>mbVrGel(r)===0);
-  if(alles){ toast('Alles staat op geleverd: gebruik dan "Alles geleverd".','fout'); return; }
-  if(niets&&regels.length){ toast('Alles staat op 0: gebruik dan "Niets".','fout'); return; }
-  const gel={}; regels.forEach(r=>{ gel[r.id]=mbVrGel(r); });
-  const{error}=await sb.rpc('mcr_vr_uitkomst',{p_id:x.id,p_uitkomst:'deels',p_geleverd:gel,p_reden:MB_VR_REDEN.trim()||null});
-  if(error){ toast(mbFout(error),'fout'); return; }
-  MB_VR_DEELS=null; toast('Opgeslagen: deels geleverd');
+  const x=(MB_VR.open||[]).concat(MB_VR.klaar||[]).find(r=>r.id===MB_VR_DEELS); if(!x)return;
+  const gel={}; (x.regels||[]).forEach(r=>{ gel[r.id]=mbVrGel(r); });
+  const extra={}; MB_VR_EX.forEach(p=>{ if(p.n>0)extra[p.naam]=p.n; });
+  const kn=document.getElementById('mbVrDeelsKn'); if(kn)kn.disabled=true;
+  const{data,error}=await sb.rpc('mcr_vr_deels_opslaan',{p_id:x.id,p_geleverd:gel,p_extra:extra,p_reden:MB_VR_REDEN.trim()||null});
+  if(error){ if(kn)kn.disabled=false; if(!(error.code==='P0001'||error.code==='P0002'))toast(mbFout(error),'fout'); return; }
+  const nEx=Object.keys(extra).length;
+  MB_VR_DEELS=null;
+  toast('Opgeslagen: '+({alles:'alles geleverd',deels:'deels geleverd',niets:'niets geleverd'}[data]||'geleverd')+(nEx?' + '+nEx+(nEx===1?' extra':' extra\'s'):''));
   mbVoorraadLaden();
 }
 // alles / niets / null (= terugzetten naar open)

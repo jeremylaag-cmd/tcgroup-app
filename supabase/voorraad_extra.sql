@@ -73,3 +73,47 @@ revoke all on function public.mcr_vr_extra(uuid, text, integer) from public, ano
 grant execute on function public.mcr_vr_extra(uuid, text, integer) to authenticated, service_role;
 
 notify pgrst, 'reload schema';
+
+-- ── Tweede versie, zelfde dag ────────────────────────────────────────────────
+-- Bram: "ik wil als ik op deels druk dat ik eerst de lijst zie wat er geleverd zou moeten
+-- zijn en daar onder alle producten die we hebben en dat ik dan heel simpel op het plusje
+-- om min kan drukken". Eén aanroep slaat beide op: wat er van het gevraagde geleverd is
+-- (zoals mcr_vr_uitkomst 'deels') en de volledige set extra's ({"naam": aantal}; wat er
+-- niet in staat of op 0 staat, gaat weg). Alles geleverd wordt vanzelf 'alles', niets 'niets'.
+create or replace function public.mcr_vr_deels_opslaan(p_id uuid, p_geleverd jsonb, p_extra jsonb, p_reden text default null)
+returns text language plpgsql security definer set search_path to 'public' as $$
+declare v_uit text; e record; v_naam text; v_n int; v_i int := 0; v_dubbel text;
+begin
+  if jsonb_typeof(coalesce(p_extra,'{}'::jsonb)) <> 'object' then
+    raise exception 'De extra producten zijn niet goed doorgekomen.' using errcode='P0002';
+  end if;
+  v_uit := public.mcr_vr_uitkomst(p_id, 'deels', p_geleverd, p_reden);   -- controleert ook of je dit mag
+  delete from public.mcr_voorraad_regel r
+   where r.aanvraag_id = p_id and r.extra
+     and not exists (select 1 from jsonb_each_text(coalesce(p_extra,'{}'::jsonb)) x
+                      where lower(btrim(x.key)) = lower(r.naam) and coalesce(nullif(x.value,'')::int,0) > 0);
+  for e in select * from jsonb_each_text(coalesce(p_extra,'{}'::jsonb)) loop
+    v_naam := left(btrim(regexp_replace(e.key, '\s+', ' ', 'g')), 40);
+    v_n := coalesce(nullif(e.value,'')::int, 0);
+    if v_naam = '' or v_n <= 0 then continue; end if;
+    if v_n > 99 then raise exception 'Het aantal moet tussen 0 en 99 liggen.' using errcode='P0002'; end if;
+    select r.naam into v_dubbel from public.mcr_voorraad_regel r
+     where r.aanvraag_id = p_id and not r.extra and lower(r.naam) = lower(v_naam) limit 1;
+    if v_dubbel is not null then
+      raise exception '% staat al op de lijst. Pas daar het aantal aan.', v_dubbel using errcode='P0002';
+    end if;
+    v_i := v_i + 1;
+    update public.mcr_voorraad_regel r set geleverd = v_n, volgorde = 900 + v_i
+     where r.aanvraag_id = p_id and r.extra and lower(r.naam) = lower(v_naam);
+    if not found then
+      insert into public.mcr_voorraad_regel (aanvraag_id, naam, gevraagd, geleverd, extra, volgorde)
+      values (p_id, v_naam, null, v_n, true, 900 + v_i);
+    end if;
+  end loop;
+  return v_uit;
+end $$;
+alter function public.mcr_vr_deels_opslaan(uuid, jsonb, jsonb, text) owner to app_rpc;
+revoke all on function public.mcr_vr_deels_opslaan(uuid, jsonb, jsonb, text) from public, anon;
+grant execute on function public.mcr_vr_deels_opslaan(uuid, jsonb, jsonb, text) to authenticated, service_role;
+
+notify pgrst, 'reload schema';
