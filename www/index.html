@@ -8877,6 +8877,8 @@ async function mbInlezen(){
     sb.rpc('mypos_terminals_gezien').then(x=>x,()=>({data:[]}))]);
   MB_MYPOS=(mp&&!mp.error)?(mp.data||[]):null;
   MB_MYPOS_TID=(mt&&!mt.error)?(mt.data||[]):[];
+  MB_MYPOS_KRAMEN=kramen||null;
+  if(!MB_MYPOS&&MB_MYPOS_TID.length)MB_MYPOS=[];
   let uit=mbKop('Pinomzet inlezen',
     'Gooi alle myPOS-bestanden er in &eacute;&eacute;n keer in &mdash; de app leest het TID en weet welke kraam dat is');
   if(MB_MYPOS)uit+=mbMyposHtml();
@@ -9102,7 +9104,8 @@ function mbMyposHtml(){
         <button class="mb-mini" onclick="mbMyposWeg('${veiligJs(a.id)}')" aria-label="Ontkoppelen">&times;</button></div>`:''}
     </div>`;
   });
-  if(l.length)h+=mbMyposTidHtml();
+  // Ook zonder eigen rekening (Parijs, Liverpool): automaten die hier binnenkomen moeten te kiezen zijn.
+  if(l.length||(MB_MYPOS_TID||[]).length)h+=mbMyposTidHtml();
   return h+'</div>';
 }
 // Welke pinautomaten op de rekeningen staan, en bij welke kraam ze horen.
@@ -9111,13 +9114,13 @@ function mbMyposHtml(){
 function mbMyposTidHtml(){
   const t=MB_MYPOS_TID||[];
   const open=t.filter(x=>!x.kraam_id&&!x.negeren), neg=t.filter(x=>x.negeren);
-  const kramen=MB_KRAMEN||[];
+  const kramen=MB_MYPOS_KRAMEN||MB_KRAMEN||[];
   let h=`<div style="border-top:1px solid var(--border);margin-top:10px;padding-top:12px">
     <div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap">
       <div style="font-size:13.5px;font-weight:700">Pinautomaten op deze rekeningen</div>
       ${open.length?`<span style="font-size:12.5px;color:#B45309;font-weight:600">${open.length} ${open.length===1?'automaat wacht':'automaten wachten'} op een keuze</span>`:''}</div>
     <div style="font-size:12.5px;color:var(--muted);margin:3px 0 6px;line-height:1.5">Kies per automaat bij welke kraam hij staat. Alleen die tellen mee;
-      automaten die niet bij Manchester horen zet je op <i>hoort er niet bij</i>.</div>`;
+      automaten die niet bij deze markt horen zet je op <i>hoort er niet bij</i>.</div>`;
   if(!t.length)h+=`<div style="font-size:12.5px;color:var(--muted);padding:6px 0">Nog niets opgehaald. Na de eerste keer ophalen staan hier alle automaten van je rekeningen.</div>`;
   const rij=x=>`<div style="display:flex;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--border);flex-wrap:wrap${x.negeren?';opacity:.6':''}">
       <div style="flex:1 1 220px;min-width:0">
@@ -9135,6 +9138,15 @@ function mbMyposTidHtml(){
     if(MB_MYPOS_NEG)neg.forEach(x=>{ h+=rij(x); });
   }
   return h+'</div>';
+}
+let MB_MYPOS_KRAMEN=null;
+async function mbOmzNegeer(tid){
+  const ok=await vraagBevestiging('Hoort niet bij deze markt?',
+    `De betalingen van TID ${veiligTekst(tid)} tellen dan niet mee in de omzet van deze markt. Je kunt hem later alsnog koppelen bij Inlezen.`,'Ja, telt niet mee');
+  if(!ok)return;
+  const{error}=await sb.rpc('mypos_tid_kiezen',{p_tid:tid,p_kraam:null});
+  if(error){ alert(mbFout(error)); return; }
+  toast('TID '+tid+' telt niet mee'); mbNaar(MB_TAB);
 }
 async function mbMyposTidKies(tid,waarde){
   if(waarde==='')return;
@@ -9562,7 +9574,8 @@ async function mbOmzet(){
     const som=los.reduce((a,t)=>a+n(t.omzet),0);
     uit+=`<div class="mb-kaart" style="border-color:#E8CFC7;background:#FBEDE9;display:flex;gap:12px;align-items:center;flex-wrap:wrap">
       <div style="flex:1 1 260px;font-size:13.5px;line-height:1.55"><b>${veiligTekst(mbPond(som))} pin hangt nog aan geen kraam</b> en telt hieronder niet mee.<br>
-      <span style="color:var(--muted);font-size:12.5px">${los.map(t=>veiligTekst((t.naam?t.naam+' ':'')+'TID '+t.tid+' · '+mbPondKort(t.omzet))).join(' &middot; ')}</span></div>
+      <span style="color:var(--muted);font-size:12.5px">${los.map(t=>veiligTekst((t.naam?t.naam+' ':'')+'TID '+t.tid+' · '+mbPondKort(t.omzet))
+        +` <button class="mb-linktekst" style="font-size:12.5px" onclick="mbOmzNegeer('${veiligJs(t.tid)}')">hoort er niet bij</button>`).join(' &middot; ')}</span></div>
       <button class="mb-mini zwart" onclick="mbNaar('inlezen')">Terminals koppelen</button></div>`;
   }
 
