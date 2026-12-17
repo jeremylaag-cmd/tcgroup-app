@@ -9768,17 +9768,25 @@ function mbKostCat(k){ const c=MB_KOST_CAT.find(x=>x[0]===k); return c?c[1]:k; }
 function mbGeld(n,val){ return (val==='EUR'?'€ ':'£ ')+(Number(n)||0).toLocaleString('nl-NL',{minimumFractionDigits:2,maximumFractionDigits:2}); }
 // Btw per kostenpost: bedrag in- of exclusief btw ingevoerd, met het tarief.
 // Euro's: geen / 9% / 21% (Nederland). Ponden: geen / 5% / 20% (VK).
+// Parijs (euro's): eerst de Franse tarieven 5,5% / 10% / 20%, daarna de Nederlandse 9% / 21%.
 const MB_BTW_TARIEVEN={EUR:[0,9,21],GBP:[0,5,20]};
+const MB_BTW_FR=[5.5,10,20], MB_BTW_NL=[9,21];
 let MB_KOST_BTW=null, MB_KOST_BTWIN='incl';
-function mbBtwStandaard(val){ return val==='EUR'?21:20; }
+function mbBtwFrans(val){ return val==='EUR'&&marktFR(); }
+function mbBtwLijst(val){ return mbBtwFrans(val)?[0,...MB_BTW_FR,...MB_BTW_NL]:(MB_BTW_TARIEVEN[val]||[0]); }
+function mbBtwPct(t){ return String(Number(t)).replace('.',',')+'%'; }
+function mbBtwStandaard(val){ return val==='EUR'?(marktFR()?20:21):20; }
 function mbBtwKnoppen(){
-  const val=MB_KOST_VAL, lijst=MB_BTW_TARIEVEN[val]||[0];
+  const val=MB_KOST_VAL, lijst=mbBtwLijst(val);
   if(MB_KOST_BTW==null||!lijst.includes(Number(MB_KOST_BTW)))MB_KOST_BTW=mbBtwStandaard(val);
   const kn=(aan,label,klik)=>`<button type="button" class="mb-mini${aan?' zwart':''}" style="padding:9px 12px" onclick="${klik}">${label}</button>`;
   return `<div style="display:flex;gap:4px;flex-wrap:wrap;align-items:center">
       ${kn(MB_KOST_BTWIN==='incl','Incl. btw',"mbKostBtw(null,'incl')")}${kn(MB_KOST_BTWIN==='excl','Excl. btw',"mbKostBtw(null,'excl')")}
       <span style="width:10px"></span>
-      ${lijst.map(t=>kn(Number(MB_KOST_BTW)===t,t?t+'%':'Geen btw',`mbKostBtw(${t},null)`)).join('')}
+      ${mbBtwFrans(val)
+        ?(()=>{ const rij=l=>l.map(t=>kn(Number(MB_KOST_BTW)===t,mbBtwPct(t),`mbKostBtw(${t},null)`)).join(''), kop=t=>`<span style="font-size:11.5px;color:var(--muted);margin:0 2px 0 8px">${t}</span>`;
+            return kn(Number(MB_KOST_BTW)===0,'Geen btw','mbKostBtw(0,null)')+kop('Frankrijk')+rij(MB_BTW_FR)+kop('Nederland')+rij(MB_BTW_NL); })()
+        :lijst.map(t=>kn(Number(MB_KOST_BTW)===t,t?mbBtwPct(t):'Geen btw',`mbKostBtw(${t},null)`)).join('')}
     </div>`;
 }
 function mbKostBtw(t,inv){
@@ -9790,9 +9798,9 @@ function mbKostBtwUitleg(){
   const el=document.getElementById('mbKbtwUit'); if(!el)return;
   const n=mbBedragLees((document.getElementById('mbKbedrag')||{}).value);
   const t=Number(MB_KOST_BTW||0);
-  if(n==null||Number.isNaN(n)||n<=0){ el.textContent=t?`${t}% btw · bedrag is ${MB_KOST_BTWIN==='excl'?'zonder':'met'} btw`:'Geen btw'; return; }
+  if(n==null||Number.isNaN(n)||n<=0){ el.textContent=t?`${mbBtwPct(t)} btw · bedrag is ${MB_KOST_BTWIN==='excl'?'zonder':'met'} btw`:'Geen btw'; return; }
   const incl=MB_KOST_BTWIN==='excl'?n*(1+t/100):n, ex=MB_KOST_BTWIN==='excl'?n:n/(1+t/100);
-  el.innerHTML=t?`Excl. <b>${veiligTekst(mbGeld(ex,MB_KOST_VAL))}</b> + ${t}% btw ${veiligTekst(mbGeld(incl-ex,MB_KOST_VAL))} = incl. <b>${veiligTekst(mbGeld(incl,MB_KOST_VAL))}</b>`
+  el.innerHTML=t?`Excl. <b>${veiligTekst(mbGeld(ex,MB_KOST_VAL))}</b> + ${mbBtwPct(t)} btw ${veiligTekst(mbGeld(incl-ex,MB_KOST_VAL))} = incl. <b>${veiligTekst(mbGeld(incl,MB_KOST_VAL))}</b>`
                 :`Geen btw: ${veiligTekst(mbGeld(n,MB_KOST_VAL))}`;
 }
 let MB_KOST_BEWERK=null, MB_KOST_RIJEN=[], MB_KOST_VAL='GBP', MB_KOST_FILTER='alle', MB_KOST_VAN=null, MB_KOST_TOT=null, MB_KOST_ZOEK='';
@@ -10010,7 +10018,7 @@ async function mbKosten(){
         <td style="white-space:nowrap">${x.kraam_id?`<div style="display:flex;align-items:center;gap:7px">${mbStip(x.kleur)}${veiligTekst(x.kraam)}</div>`:'<span style="color:var(--muted)">Algemeen</span>'}</td>
         <td style="white-space:nowrap;color:var(--muted)">${veiligTekst(mbKostCat(x.categorie))}</td>
         <td style="text-align:right;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap">${Number(x.bedrag)>0?veiligTekst(mbGeld(x.bedrag,x.valuta)):mbChip('nog invullen','#B45309','#FEF6E7')}
-          ${Number(x.bedrag)>0&&x.btw_tarief!=null?`<div style="font-size:11px;font-weight:400;color:var(--muted)">${Number(x.btw_tarief)?'excl. '+veiligTekst(mbGeld(x.bedrag_ex,x.valuta))+' &middot; '+Number(x.btw_tarief)+'%':'geen btw'}</div>`:''}</td>
+          ${Number(x.bedrag)>0&&x.btw_tarief!=null?`<div style="font-size:11px;font-weight:400;color:var(--muted)">${Number(x.btw_tarief)?'excl. '+veiligTekst(mbGeld(x.bedrag_ex,x.valuta))+' &middot; '+mbBtwPct(x.btw_tarief):'geen btw'}</div>`:''}</td>
         <td style="white-space:nowrap;text-align:right">
           <button class="mb-mini" onclick="MB_KOST_BEWERK='${veiligJs(x.id)}';mbNaar('kosten')">Bewerken</button>
           <button class="mb-mini rood" onclick="mbKostWeg('${veiligJs(x.id)}')">Weg</button></td></tr>`).join('')}
