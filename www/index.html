@@ -13278,7 +13278,7 @@ async function mcrRota(){
   if(MCR_TAB!=='rota'||MGR_DAG)return;   // intussen ergens anders heen getikt
   if(nu&&!nu.error&&nu.data){ MGR_NU=nu.data; MGR_NU_VERSCHIL=new Date(nu.data.nu).getTime()-Date.now(); }
   else if(!metVandaag)MGR_NU=null;
-  const teSluiten=((afs&&!afs.error&&afs.data)||[]).filter(o=>o.mijn_taak&&!o.afgesloten_op&&o.mensen>0);
+  const teSluiten=((afs&&!afs.error&&afs.data)||[]).filter(o=>o.mijn_taak&&!o.afgesloten_op);
   const AGD={}; ((ag&&!ag.error&&ag.data)||[]).forEach(r=>{ (AGD[r.datum]=AGD[r.datum]||[]).push(r); });
   document.getElementById('mcrSub').textContent=
     MGR_WEEK.toLocaleDateString('en-GB',{day:'numeric',month:'short'})+' – '+tot.toLocaleDateString('en-GB',{day:'numeric',month:'short'});
@@ -14192,12 +14192,12 @@ async function mcrSluitDag(){
 
 function mgrClKeuzes(){
   const vandaag=mgrVandaag();
-  const opties=MGR_CL_OPTIES.filter(o=>o.datum===vandaag||(!o.afgesloten_op&&o.mijn_taak&&o.mensen>0)
+  const opties=MGR_CL_OPTIES.filter(o=>o.datum===vandaag||(!o.afgesloten_op&&o.mijn_taak)
     ||(o.kraam_id===MGR_CL.kraam&&o.datum===MGR_CL.datum));
   if(opties.length<2)return '';
   return `<div style="display:flex;gap:6px;overflow-x:auto;margin:0 -2px 12px;padding:0 2px 2px">${opties.map(o=>{
     const aan=o.kraam_id===MGR_CL.kraam&&o.datum===MGR_CL.datum;
-    const dicht=!!o.afgesloten_op, laat=!dicht&&o.datum<vandaag&&o.mensen>0;
+    const dicht=!!o.afgesloten_op, laat=!dicht&&o.datum<vandaag;
     return `<button onclick="mgrClKies('${veiligJs(o.kraam_id)}','${veiligJs(o.datum)}')" style="flex-shrink:0;font-family:var(--font);font-size:12.5px;padding:7px 11px;border-radius:20px;cursor:pointer;
       border:1px solid ${aan?'#1A1917':'#D9D7D0'};background:${aan?'#1A1917':'#fff'};color:${aan?'#fff':'#1A1917'}">
       <span style="display:inline-block;width:7px;height:7px;border-radius:50%;background:${veiligTekst(o.kleur)};margin-right:5px"></span>${veiligTekst(o.kraam)}
@@ -14206,8 +14206,11 @@ function mgrClKeuzes(){
 }
 
 function mgrClStappen(){
+  // Een dag waarop niemand werkte: geen uren en geen beoordelingen, wel voorraad, kraam en afsluiten.
+  const leeg=!((MGR_CL_D||{}).mensen||[]).length;
   const st=['Stock','Hours','People','Stall','Done'];
   return `<div style="display:flex;gap:5px;margin-bottom:12px">${st.map((s,i)=>{
+    if(leeg&&(i===1||i===2))return '';
     const n=i, ga=n<MGR_CL.stap;
     return `<button ${ga?`onclick="MGR_CL.stap=${n};MGR_CL.fout='';mgrClTeken()"`:''} style="flex:1;border:0;background:none;padding:0;font-family:var(--font);cursor:${ga?'pointer':'default'}">
       <div style="height:4px;border-radius:2px;background:${n<=MGR_CL.stap?'#1A1917':'#D9D7D0'}"></div>
@@ -14302,12 +14305,15 @@ function mgrClTeken(){
       <div style="font-size:12.5px;color:#6B6A66;text-align:center;margin:4px 0 14px">Need to change something? Ask Bram to reopen the day.</div>`;
     document.getElementById('mcrMain').innerHTML=uit+(mgrVrAanvraag()?mgrVrStapHtml():'')+mgrVrStatusHtml(); return;
   }
-  if(D.toekomst||!mensen.length){
-    uit+=mcrLeeg(D.toekomst?'You can close this day once it has started.':'Nobody worked at this stall that day.');
-    if(!D.toekomst)uit+=mgrVrStapHtml()+mgrVrStatusHtml();
+  if(D.toekomst){
+    uit+=mcrLeeg('You can close this day once it has started.');
     document.getElementById('mcrMain').innerHTML=uit; return;
   }
+  // Niemand ingeroosterd of ingeklokt: de dag is toch af te sluiten (voorraad, kraam, weer en dagrapport).
+  const leeg=!mensen.length;
+  if(leeg&&(MGR_CL.stap===1||MGR_CL.stap===2))MGR_CL.stap=3;
   uit+=mgrClStappen();
+  if(leeg)uit+=`<div style="font-size:12.5px;color:#6B6A66;margin:-4px 2px 10px">Nobody worked at this stall that day.</div>`;
   const fout=MGR_CL.fout?`<div style="color:#B4472B;font-size:12.5px;margin:6px 2px 0">${veiligTekst(MGR_CL.fout)}</div>`:'';
   if(MGR_CL.stap===0)uit+=mgrVrStapHtml()+mgrVrStatusHtml();
   if(MGR_CL.stap===1){
@@ -14381,8 +14387,8 @@ function mgrClTeken(){
     const vrA=mgrVrAanvraag();
     uit+=`<div class="mcr-kaart"><div class="mcr-kop">Check and close</div>
       <div style="font-size:13px;line-height:1.55">
-        <div style="padding:7px 0;border-top:1px solid #EFEDE7"><b>Hours</b><br>${mensen.map(p=>`${veiligTekst(p.naam.split(' ')[0])} <span style="color:#6B6A66">${veiligTekst(MGR_UITKOMST[p.controle]+(p.controle==='te_laat'?' '+p.controle_min+' min':''))}</span>`).join(' &middot; ')}</div>
-        <div style="padding:7px 0;border-top:1px solid #EFEDE7"><b>Ratings</b><br>${mensen.map(p=>`${veiligTekst(p.naam.split(' ')[0])} <span style="color:#6B6A66">${veiligTekst(mgrOordeel(p.beoordeling))}</span>`).join(' &middot; ')}</div>
+        ${leeg?'':`<div style="padding:7px 0;border-top:1px solid #EFEDE7"><b>Hours</b><br>${mensen.map(p=>`${veiligTekst(p.naam.split(' ')[0])} <span style="color:#6B6A66">${veiligTekst(MGR_UITKOMST[p.controle]+(p.controle==='te_laat'?' '+p.controle_min+' min':''))}</span>`).join(' &middot; ')}</div>
+        <div style="padding:7px 0;border-top:1px solid #EFEDE7"><b>Ratings</b><br>${mensen.map(p=>`${veiligTekst(p.naam.split(' ')[0])} <span style="color:#6B6A66">${veiligTekst(mgrOordeel(p.beoordeling))}</span>`).join(' &middot; ')}</div>`}
         <div style="padding:7px 0;border-top:1px solid #EFEDE7"><b>Stall</b><br>Cleaning list ${MGR_CL.schoon?'done':'<span style="color:#B45309">not done</span>'} &middot; Gas off</div>
         <div style="padding:7px 0;border-top:1px solid #EFEDE7"><b>Stock</b> <span style="color:#0F7A52">&#10003; sent to Bram</span><br>${vrA&&!vrA.niets_nodig?veiligTekst(mgrVrRegelTekst(vrA)):'Nothing needed'}</div>
         ${(MGR_CL_D||{}).weer_verplicht?`<div style="padding:7px 0;border-top:1px solid #EFEDE7"><b>Weather</b><br>${veiligTekst((MGR_WEER.find(w=>w[0]===MGR_CL.weer)||['','Not chosen'])[1])}</div>`:''}
@@ -14392,8 +14398,8 @@ function mgrClTeken(){
   }
   // Stap Stock: het formulier heeft eigen knoppen; Next pas als er verstuurd is (of voor 17:00: alvast de uren nakijken).
   const vrForm=MGR_CL.stap===0&&MGR_VRD.open&&(!mgrVrAanvraag()||MGR_CL.vrWijzig);
-  uit+=(MGR_CL.stap===0?'':fout)+(vrForm?'':`<div style="display:flex;gap:8px;margin:10px 0 6px">${MGR_CL.stap>0?`<button class="mcr-knop licht" style="flex:1" onclick="MGR_CL.stap--;MGR_CL.fout='';mgrClTeken()">Back</button>`:''}
-    <button class="mcr-knop${MGR_CL.stap===0&&!mgrVrAanvraag()?' licht':''}" style="flex:2" id="mgrClVerder" onclick="mgrClVerder()">${MGR_CL.stap===4?'Close the day':MGR_CL.stap===0&&!mgrVrAanvraag()?'Check the hours already':'Next'}</button></div>`)+`
+  uit+=(MGR_CL.stap===0?'':fout)+(vrForm?'':`<div style="display:flex;gap:8px;margin:10px 0 6px">${MGR_CL.stap>0?`<button class="mcr-knop licht" style="flex:1" onclick="MGR_CL.stap=${leeg&&MGR_CL.stap===3?0:MGR_CL.stap-1};MGR_CL.fout='';mgrClTeken()">Back</button>`:''}
+    <button class="mcr-knop${MGR_CL.stap===0&&!mgrVrAanvraag()?' licht':''}" style="flex:2" id="mgrClVerder" onclick="mgrClVerder()">${MGR_CL.stap===4?'Close the day':MGR_CL.stap===0&&!mgrVrAanvraag()&&!leeg?'Check the hours already':'Next'}</button></div>`)+`
 <div style="text-align:center;margin:10px 0 4px"><button class="mcr-linkje" onclick="mcrGa('stall')">All hours this week</button></div>`;
   document.getElementById('mcrMain').innerHTML=uit;
 }
@@ -14496,7 +14502,7 @@ async function mgrClVerder(){
   if(MGR_CL.stap===0){
     // Verstuurd, of nog voor 17:00: door naar de uren. Anders eerst de voorraad versturen.
     if(!mgrVrAanvraag()&&MGR_VRD.open&&!MGR_VRD.fout){ MGR_CL.fout='Send your stock to Bram first.'; return mgrClTeken(); }
-    MGR_CL.stap=1; mgrClTeken(); window.scrollTo(0,0); return;
+    MGR_CL.stap=mensen.length?1:3; mgrClTeken(); window.scrollTo(0,0); return;
   }
   if(MGR_CL.stap>=2&&!mgrVrAanvraag()&&!MGR_VRD.fout){
     await mgrVrDagLaden();
